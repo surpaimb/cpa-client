@@ -131,36 +131,52 @@ def download(tag, asset, path):
     url = f"{DOWNLOAD}/{asset['id']}"
     print(f"fetching {tag} {path.name}", flush=True)
     size = asset["size"]
+    path.touch(exist_ok=False)
+
+    def whole(initial=None):
+        def transfer():
+            nonlocal initial
+            with initial or fetch(url) as response, path.open("wb") as out:
+                initial = None
+                require(response.status == 200, "asset download failed")
+                copy_exact(response, out, size)
+        retry(transfer)
+
     if size <= 1024**2:
-        with retry(lambda: fetch(url)) as response, path.open("xb") as out:
-            require(response.status == 200, "asset download failed")
-            copy_exact(response, out, size)
+        whole()
     else:
-        def write_range(response, bounds):
+        def part(bounds, initial=None):
             start, end = bounds
-            require(response.status == 206 and
-                    response.headers.get("Content-Range") == f"bytes {start}-{end}/{size}",
-                    "unexpected response range")
-            with path.open("r+b") as out:
-                out.seek(start)
-                copy_exact(response, out, end - start + 1)
 
-        def part(bounds):
-            with fetch(direct_url, bounds) as response:
-                write_range(response, bounds)
+            def transfer():
+                nonlocal initial, start
+                with initial or fetch(direct_url, (start, end)) as response:
+                    initial = None
+                    require(response.status == 206 and
+                            response.headers.get("Content-Range") == f"bytes {start}-{end}/{size}",
+                            "unexpected response range")
+                    with path.open("r+b") as out:
+                        out.seek(start)
+                        try:
+                            copy_exact(response, out, end - start + 1)
+                        except (TimeoutError, ConnectionError, URLError, IncompleteRead):
+                            # Resume only fully written chunks. If EOF verification timed
+                            # out, repeat the last byte to check the range boundary.
+                            start = min(out.tell(), end)
+                            raise
 
-        path.touch(exist_ok=False)
+            retry(transfer)
+
         width = (size + 3) // 4
         bounds = [(i, min(i + width, size) - 1) for i in range(0, size, width)]
         with retry(lambda: fetch(url, bounds[0])) as first:
             direct_url = first.geturl()
             if first.status == 200:  # Server ignored Range.
-                with path.open("wb") as out:
-                    copy_exact(first, out, size)
+                whole(first)
             else:
                 with ThreadPoolExecutor(max_workers=3) as pool:
-                    others = [pool.submit(retry, lambda b=b: part(b)) for b in bounds[1:]]
-                    write_range(first, bounds[0])
+                    others = [pool.submit(part, b) for b in bounds[1:]]
+                    part(bounds[0], first)
                     for task in others:
                         task.result()
     verify_file(path, asset)

@@ -89,6 +89,48 @@ class SyncTests(unittest.TestCase):
                 sync.retry(operation)
             self.assertEqual(operation.call_count, 1)
 
+    def test_retry_body_timeout_including_first_range(self):
+        release, files = fixture("0.2.4")
+        asset = release["assets"][1]
+        data = files[asset["name"]]
+        width = (len(data) + 3) // 4
+
+        class Interrupted(Response):
+            def read(self, n):
+                if self.tell():
+                    raise TimeoutError
+                return super().read(n)
+
+        for mode in ("ranges", "ignored", "manifest"):
+            with self.subTest(mode=mode), patch.object(sync.time, "sleep"):
+                calls = []
+                item = release["assets"][2] if mode == "manifest" else asset
+
+                def fetch(url, bounds=None):
+                    calls.append(bounds)
+                    if mode != "ranges":
+                        body = files[item["name"]]
+                        response = Interrupted(body) if len(calls) == 1 else Response(body)
+                    else:
+                        start, end = bounds
+                        kind = Interrupted if start in (0, width) else Response
+                        response = kind(data[start:end+1])
+                        response.status = 206
+                        response.headers = {"Content-Range": f"bytes {start}-{end}/{len(data)}"}
+                    response.url = url
+                    return response
+
+                path = self.root / mode
+                with patch.object(sync, "fetch", fetch):
+                    sync.download("v0.2.4", item, path)
+                self.assertEqual(path.read_bytes(), files[item["name"]])
+                if mode == "ranges":
+                    self.assertIn((65536, width - 1), calls)
+                    self.assertIn((width + 65536, 2 * width - 1), calls)
+                    self.assertEqual(len(calls), 6)
+                else:
+                    self.assertEqual(len(calls), 2)
+
     def test_invalid_range_does_not_publish(self):
         release, _ = fixture("0.2.3", manifest=False)
 
