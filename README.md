@@ -2,7 +2,7 @@
 
 把 Codex 桌面端或 CLI 接入 CPA。打开应用，粘贴 CPA 客户端 Key，勾选 Codex，点击「一键配置」。客户端会自动获取当前 Key 可用的模型，无需手填供应商和模型 ID。
 
-## 下载 v0.2.2
+## 下载
 
 **[下载 CPA 客户端](https://cpa.aishui.ren)**
 
@@ -13,9 +13,9 @@
 | Windows x64 | 下载 EXE，运行安装程序并按提示完成安装。需要 WebView2。 |
 | macOS 12+ · Apple 芯片和 Intel | 打开 DMG，将 CPA 拖入「应用程序」，推出磁盘映像后再打开。 |
 
-[发行说明](https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2) · [SHA-256 校验值](docs/releases/v0.2.2-SHA256SUMS.txt)
+[发行说明](https://github.com/surpaimb/cpa-client/releases/latest) · [SHA-256 校验值](https://cpa.aishui.ren/downloads/SHA256SUMS.txt)
 
-Windows 安装包未签名。macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
+v0.2.2 的 Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
 
 ## 首次配置
 
@@ -43,6 +43,7 @@ Windows 安装包未签名。macOS 应用使用本地临时签名，未经 Apple
 - [Windows 构建与测试](README-Windows.md) · Tauri 2、Rust 和 React，入口在 `src-tauri/` 和 `src/`。
 - [macOS 构建与测试](README-macOS.md) · SwiftUI、AppKit 和 C++，入口在 `macos/`。
 - [下载页源码与本地预览](site/) · 静态页面位于 `site/downloads/`，无需构建。
+- [发布新版与自动同步](site/sync/) · 正式版的两个安装包通过校验后，官网会自动更新。
 - [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE)
 
 本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。当前版本仅为 Codex 提供接入配置，使用固定的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。

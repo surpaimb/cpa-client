@@ -1,0 +1,149 @@
+import hashlib
+import io
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import sync_release as sync
+
+
+TEMPLATE = Path(__file__).resolve().parents[1] / "downloads/index.html"
+
+
+class Response(io.BytesIO):
+    status = 200
+
+    def geturl(self):
+        return self.url
+
+
+def fixture(version, *, manifest=True, extra=b""):
+    mac, win = sync.installer_names(version)
+    files = {
+        mac: b"d" * 2_300_000 + b"koly" + bytes(508),
+        win: b"MZ" + b"w" * 6_100_000 + extra,
+    }
+    if manifest:
+        files[sync.SUMS] = "".join(
+            f"{hashlib.sha256(value).hexdigest()}  {name}\n" for name, value in files.items()
+        ).encode()
+    assets = [
+        dict(name=name, id=i, state="uploaded", size=len(value),
+             digest="sha256:" + hashlib.sha256(value).hexdigest())
+        for i, (name, value) in enumerate(files.items(), 1)
+    ]
+    return dict(tag_name="v" + version, assets=assets, prerelease=False, draft=False), files
+
+
+class SyncTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.current = self.root / "current"
+        self.publish(*fixture("0.2.2"))
+
+    def publish(self, release, files):
+        def fetch(url, bounds=None):
+            self.assertTrue(url.startswith(sync.DOWNLOAD + "/"))
+            body = files[release["assets"][int(url.rsplit("/", 1)[-1]) - 1]["name"]]
+            if not bounds or sync.SUMS not in files:
+                response = Response(body)
+                response.url = url
+                return response
+            start, end = bounds
+            response = Response(body[start:end+1])
+            response.url = url
+            response.status = 206
+            response.headers = {"Content-Range": f"bytes {start}-{end}/{len(body)}"}
+            return response
+
+        with patch.object(sync, "fetch", fetch):
+            return sync.sync(self.root, TEMPLATE, release)
+
+    def test_switch_and_keep_old_links(self):
+        self.publish(*fixture("0.2.10", manifest=False))
+        self.assertEqual(self.current.readlink(), Path("0.2.10"))
+        page = (self.current / "index.html").read_text()
+        self.assertIn("releases/tag/v0.2.10", page)
+        self.assertIn("<span>v0.2.10</span>", page)
+        self.assertIn("/downloads/CPA-0.2.10-SHA256SUMS.txt", page)
+        self.assertNotIn("0.2.2", page)
+        for name in sync.installer_names("0.2.10"):
+            self.assertIn("/downloads/" + name, page)
+            digest = hashlib.sha256((self.current / name).read_bytes()).hexdigest()
+            self.assertIn(digest + "  " + name, (self.current / sync.SUMS).read_text())
+        for name in sync.installer_names("0.2.2"):
+            self.assertTrue((self.root / "0.2.2" / name).is_file())
+        for size in ("2.3 MB", "6.1 MB"):
+            self.assertEqual(page.count(size), 2)
+
+    def test_retry_transient_errors_only(self):
+        with patch.object(sync.time, "sleep") as sleep:
+            operation = Mock(side_effect=[TimeoutError(), ConnectionError(), "ok"])
+            self.assertEqual(sync.retry(operation), "ok")
+            self.assertEqual(sleep.call_count, 2)
+            operation = Mock(side_effect=sync.InvalidRelease("mismatch"))
+            with self.assertRaises(sync.InvalidRelease):
+                sync.retry(operation)
+            self.assertEqual(operation.call_count, 1)
+
+    def test_invalid_range_does_not_publish(self):
+        release, _ = fixture("0.2.3", manifest=False)
+
+        def bad_range(url, bounds):
+            response = Response(b"invalid")
+            response.url = url
+            response.status = 206
+            response.headers = {"Content-Range": "bytes 1-7/30"}
+            return response
+        with patch.object(sync, "fetch", bad_range), self.assertRaises(sync.InvalidRelease):
+            sync.sync(self.root, TEMPLATE, release)
+        self.assertEqual(self.current.readlink(), Path("0.2.2"))
+        self.assertFalse((self.root / "0.2.3").exists())
+
+    def test_no_redownload_or_downgrade(self):
+        for version in ("0.2.2", "0.2.1"):
+            self.publish(fixture(version)[0], {})
+            self.assertEqual(self.current.readlink(), Path("0.2.2"))
+        with self.assertRaises(sync.InvalidRelease):
+            self.publish(*fixture("0.2.2", extra=b"changed"))
+        self.assertEqual(self.current.readlink(), Path("0.2.2"))
+
+    def test_bad_metadata(self):
+        for changes in (dict(draft=True), dict(prerelease=True), dict(tag_name="../evil"),
+                        dict(tag_name="v1.0.0-rc.1"), dict(assets=[])):
+            release, files = fixture("1.0.0")
+            with self.subTest(changes=changes), self.assertRaises(sync.InvalidRelease):
+                self.publish(release | changes, files)
+        self.assertEqual(self.current.readlink(), Path("0.2.2"))
+
+    def test_failure_does_not_expose_partial_files(self):
+        for failure in ("missing", "digest", "manifest", "short", "size", "network", "storage"):
+            release, files = fixture("1.0.0")
+            win = release["assets"][1]
+            with self.subTest(failure=failure), patch.object(sync, "RESERVE", 2**65 if failure == "storage" else 0):
+                if failure == "missing":
+                    release["assets"].pop(1)
+                if failure == "digest":
+                    files[win["name"]] = b"MZ" + bytes(win["size"] - 2)
+                if failure == "manifest":
+                    bad = files[sync.SUMS].replace(b"  CPA-", b"  XXX-")
+                    files[sync.SUMS] = bad
+                    release["assets"][2]["digest"] = "sha256:" + hashlib.sha256(bad).hexdigest()
+                if failure == "short":
+                    files[win["name"]] = b"MZ"
+                if failure == "size":
+                    win["size"] = sync.MAX_INSTALLER + 1
+                if failure == "network":
+                    del files[win["name"]]
+                with self.assertRaises(KeyError if failure == "network" else sync.InvalidRelease):
+                    self.publish(release, files)
+                self.assertEqual(self.current.readlink(), Path("0.2.2"))
+                self.assertFalse((self.root / "1.0.0").exists())
+                self.assertFalse(list(self.root.glob(".sync-*")))
+
+
+if __name__ == "__main__":
+    unittest.main()

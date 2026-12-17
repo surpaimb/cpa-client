@@ -10,7 +10,7 @@
 python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 ```
 
-预览页面无需安装包。要测试实际下载，请将 [v0.2.2 的发行附件](https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2) 中的 EXE 和 DMG 原名放入 `site/downloads/`。在该目录执行 `shasum -a 256 -c SHA256SUMS.txt` 验证文件。
+本地静态页面使用 v0.2.2 作为预览数据，线上版本由[同步程序](sync/)生成。预览页面无需安装包。要测试实际下载，请将 [v0.2.2 的发行附件](https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2) 中的 EXE 和 DMG 原名放入 `site/downloads/`。在该目录执行 `shasum -a 256 -c SHA256SUMS.txt` 验证文件。
 
 ## 首页路由
 
@@ -21,4 +21,8 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 普通浏览器访问 `/` 时会直接显示下载页。明确请求 `application/json` 的根路径请求继续交给原服务。`/downloads/` 也可独立访问。
 
-更新版本时，同步修改 [页面](downloads/index.html) 中的版本号、文件名、大小及发行说明链接，以及 [下载路由](nginx/downloads.inc) 和 [SHA-256 校验值](downloads/SHA256SUMS.txt)。
+## 发布新版
+
+按[发布约定](sync/)在 GitHub 发布正式版并上传两个安装包。服务器校验通过后会在 `releases/` 下生成版本目录并切换 `current` 链接。首页和 `/downloads/` 优先读取 `releases/current/index.html`，首次同步前使用静态预览页。旧版的带版本号下载链接保持可用。
+
+发布安装包无需修改 HTML 或 Nginx。页面布局、系统要求、签名提示等文本有变动时，仍需单独更新页面模板和静态资源。

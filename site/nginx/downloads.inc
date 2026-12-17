@@ -12,7 +12,7 @@ location = /downloads { return 302 /downloads/; }
 location = /downloads/index.html { return 302 /downloads/; }
 
 location = /downloads/ {
-    try_files /downloads/index.html =404;
+    try_files /releases/current/index.html /downloads/index.html =404;
     types { }
     default_type text/html;
     charset utf-8;
@@ -46,24 +46,27 @@ location = /downloads/cpa.png {
     limit_except GET { deny all; }
 }
 location = /downloads/SHA256SUMS.txt {
+    try_files /releases/current/SHA256SUMS.txt /downloads/SHA256SUMS.txt =404;
     types { }
     default_type text/plain;
     add_header X-Content-Type-Options nosniff;
     add_header Cache-Control no-cache;
     limit_except GET { deny all; }
 }
-location = /downloads/CPA-0.2.2-macos-universal.dmg {
+# Only the two published installer formats and their versioned checksums.
+location ~ "^/downloads/CPA-(?<cpa_sum_version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})-SHA256SUMS\.txt$" {
+    try_files /releases/$cpa_sum_version/SHA256SUMS.txt =404;
     types { }
-    default_type application/octet-stream;
-    add_header Content-Disposition 'attachment; filename="CPA-0.2.2-macos-universal.dmg"';
+    default_type text/plain;
     add_header X-Content-Type-Options nosniff;
     limit_except GET { deny all; }
 }
 
-location = /downloads/CPA-0.2.2-windows-x64-setup.exe {
+location ~ "^/downloads/(?<cpa_file>CPA-(?<cpa_version>[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})-(?:macos-universal\.dmg|windows-x64-setup\.exe))$" {
+    try_files /releases/$cpa_version/$cpa_file $uri =404;
     types { }
     default_type application/octet-stream;
-    add_header Content-Disposition 'attachment; filename="CPA-0.2.2-windows-x64-setup.exe"';
+    add_header Content-Disposition 'attachment; filename="$cpa_file"';
     add_header X-Content-Type-Options nosniff;
     limit_except GET { deny all; }
 }
