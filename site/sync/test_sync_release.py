@@ -90,6 +90,9 @@ class SyncTests(unittest.TestCase):
         page = (self.current / "index.html").read_text()
         self.assertIn("releases/tag/v0.2.10", page)
         self.assertIn("<span>v0.2.10</span>", page)
+        self.assertIn("随手点（上海）广告有限公司版权所有", page)
+        self.assertIn('href="http://beian.miit.gov.cn"', page)
+        self.assertEqual(page.count("沪ICP备16027901号"), 1)
         self.assertIn("/downloads/CPA-0.2.10-SHA256SUMS.txt", page)
         self.assertNotIn("0.2.2", page)
         for name in sync.installer_names("0.2.10"):

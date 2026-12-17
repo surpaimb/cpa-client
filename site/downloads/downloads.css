@@ -30,7 +30,7 @@ button { background: none; padding: 0; border: none; font: inherit; color: inher
 .icon, .solid, .logo { flex: none; width: 1.3em; height: 1.3em; fill: currentColor; }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .arrow { width: .91em; height: .91em; stroke-width: 2.35; }
-header, nav, nav a, footer, footer a, .system, .detected, .download, form, button {
+header, nav, nav a, .release-links, .legal, footer a, .system, .detected, .download, form, button {
   display: flex;
   align-items: center;
 }
@@ -135,8 +135,18 @@ section p { margin: .48rem 0 1.65rem .99rem; font-size: 1.45rem; color: var(--co
 .current .download { background: var(--blue); color: white; }
 .current .download:hover { background: #0056e0; }
 .download:active { transform: scale(.98); }
-footer { justify-content: center; margin-top: 2.2rem; padding-bottom: 1.15rem; font-size: 1.45rem; color: #263246; }
-footer a::before { content: ""; width: 1px; height: .9em; margin: 0 .95em 0 1.38em; background: #8291a8; }
+footer { margin-top: 1.35rem; padding-bottom: .55rem; font-size: 1.45rem; color: #263246; }
+.release-links, .legal { justify-content: center; }
+.legal {
+  flex-wrap: wrap;
+  column-gap: 1.2em;
+  padding: 0 12px;
+  color: #52617a;
+  font-size: clamp(13px, 1.13rem, 15px);
+}
+.legal a:not(:hover) { color: inherit; }
+.legal a:hover { text-decoration: underline; }
+.release-links a::before { content: ""; width: 1px; height: .9em; margin: 0 .95em 0 1.38em; background: #8291a8; }
 dialog {
   width: min(92%, 520px);
   max-height: 86vh;
@@ -159,6 +169,9 @@ dialog button:hover { background: #f1f6fc; }
 dialog button .icon { width: 24px; height: 24px; }
 dialog ol { margin: 0; padding-left: 1.35em; }
 .hint { font-size: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #dbe5f1; }
+@media (min-width: 821px) {
+  .halo { width: 17.8rem; margin-bottom: 3.3rem; }
+}
 @media (min-width: 821px) and (min-height: 800px) {
   main { padding-top: clamp(0px, (100svh - 66.67rem) * .28, 7rem); }
 }
@@ -197,8 +210,9 @@ dialog ol { margin: 0; padding-left: 1.35em; }
   .system { gap: 1.15rem; }
   section p { font-size: 1.45rem; margin-top: .6rem; margin-bottom: 1.5rem; }
   .download { font-size: 1.7rem; min-height: 4.9rem; border-radius: 1.3rem; }
+  .legal { margin-top: .5rem; }
   footer { margin-top: 1.6rem; font-size: clamp(13px, 3.6vw, 15px); }
-  footer a::before { margin: 0 .42em 0 .92em; }
+  .release-links a::before { margin: 0 .42em 0 .92em; }
 }
 @media (max-width: 360px) {
   .system { gap: .72rem; }
