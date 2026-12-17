@@ -58,7 +58,7 @@ case "$mode" in
  --test) ./script/test.sh;;
  --verify)
    testhome=$(mktemp -d "$B/verify.XXXXXXXX")
-   /usr/bin/open -n --env "CODEX_HOME=$testhome" "$app"
+   /usr/bin/open -n --env "CODEX_HOME=$testhome" --env "CLAUDE_CONFIG_DIR=$testhome/claude" "$app"
    sleep 3
    pgrep -x CPA >/dev/null
    ps -axo comm= | grep -Fx "$exe"

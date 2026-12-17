@@ -77,7 +77,8 @@ fn configure(doc: &mut Value, p: &Paths, s: &Summary, exe: &Path) -> R<()> {
     }
     let gateway = s.api_url.strip_suffix("/v1").ok_or("Claude Code 接口地址需以 /v1 结尾")?;
     doc["apiKeyHelper"] = json!(format!("\"{path}\" --claude-auth {}", scope(p, &s.api_url)));
-    doc["model"] = json!(s.model);
+    // Claude Code removes redundant model overrides on launch.
+    doc.as_object_mut().ok_or(FORMAT)?.remove("model");
     doc["env"][ENV[0]] = json!(gateway);
     for name in &ENV[1..] { doc["env"][*name] = json!(s.model); }
     Ok(())
@@ -98,6 +99,11 @@ pub fn auth(tag: &str) -> R<SecretString> {
     let p = Paths::claude()?;
     let pr = load(&p)?;
     if tag != scope(&p, &pr.summary.api_url) { return Err("请重新启动 Claude Code".into()); }
+    if let Ok(url) = std::env::var("ANTHROPIC_BASE_URL") {
+        if pr.summary.api_url.strip_suffix("/v1") != Some(url.trim_end_matches('/')) {
+            return Err(CONFLICT.into());
+        }
+    }
     check_owned(&settings(read(&p.config())?.as_deref())?, Some(&pr))?;
     Ok(SecretString::new(pr.key.clone()))
 }
@@ -142,7 +148,7 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
                 model: id.clone(), models: vec![id.clone()], api_url: base, total: models.len(),
                 ..Default::default()
             }),
-            Err(e) if e != "无法获取模型列表，请检查服务状态" => return Err(e),
+            Err(e) if e != catalog::UNSUPPORTED => return Err(e),
             _ => continue,
         }
     }
@@ -242,6 +248,10 @@ mod tests {
         assert!(apply().unwrap().changed);
         let text = fs::read_to_string(p.config()).unwrap();
         assert!(!text.contains("unit-fixture"));
+        let doc = settings(Some(text.as_bytes())).unwrap();
+        assert!(doc.get("model").is_none());
+        assert_eq!(doc["env"]["ANTHROPIC_MODEL"], "claude-test");
+        assert_eq!(doc["env"]["OTHER"], "1");
         assert!(text.contains("https://example.org/abc\""));
         assert!(!apply().unwrap().changed);
         fs::write(p.config(), text.replace("claude-test","user")).unwrap();
@@ -253,6 +263,13 @@ mod tests {
         apply().unwrap();
         restore(&p).unwrap();
         assert!(!p.config().exists());
+        apply().unwrap();
+        let mut unrelated = settings(read(&p.config()).unwrap().as_deref()).unwrap();
+        unrelated["theme"] = json!("dark");
+        fs::write(p.config(), pretty(&unrelated).unwrap()).unwrap();
+        apply().unwrap();
+        restore(&p).unwrap();
+        assert_eq!(settings(read(&p.config()).unwrap().as_deref()).unwrap(), json!({"theme":"dark"}));
         assert_eq!(fs::read_to_string(codex.config()).unwrap(), "untouched");
     }
     #[test]

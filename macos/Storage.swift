@@ -16,7 +16,7 @@ func digest(_ data: Data) -> String {
   SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 let ioIssue = Failure("无法读写配置，请检查文件权限和磁盘空间。", retry: true)
-let conflict = Failure("Codex 配置已被其他程序修改，已暂停覆盖。请先检查配置。")
+let conflict = Failure("配置已被其他程序修改，已暂停覆盖。请先检查配置。")
 let unsafePath = Failure("配置路径含链接或异常文件，已停止写入。")
 let invalidState = Failure("无法解密本机记录，请使用原来的 Mac 账户和钥匙串。")
 let fm = FileManager.default
@@ -54,7 +54,7 @@ enum Vault {
       switch SecItemAdd(add as CFDictionary, nil) {
       case errSecSuccess: return newKey
       case errSecDuplicateItem: return try key(create: false)
-      default: throw Failure("无法访问登录钥匙串，未写入 Codex。")
+      default: throw Failure("无法访问登录钥匙串，未写入配置。")
       }
     #endif
   }
@@ -146,23 +146,28 @@ struct Store {
   let folder: URL
   let id: String
   static var root: URL {
-    fm.homeDirectoryForCurrentUser.appendingPathComponent(
+    #if CPA_TESTING
+      if let dir = ProcessInfo.processInfo.environment["CPA_TEST_ROOT"] {
+        return URL(fileURLWithPath: dir)
+      }
+    #endif
+    return fm.homeDirectoryForCurrentUser.appendingPathComponent(
       "Library/Application Support/AishuiCPA/profiles")
   }
-  init(home: URL? = nil, base: URL = Store.root) throws {
-    let raw = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? ""
+  init(home: URL? = nil, base: URL = Store.root, claude: Bool = false) throws {
+    let raw = ProcessInfo.processInfo.environment[claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"] ?? ""
     guard home != nil || raw.isEmpty || raw.hasPrefix("/") else { throw unsafePath }
     self.home = systemPath(
       home
         ?? (raw.isEmpty
-          ? fm.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+          ? fm.homeDirectoryForCurrentUser.appendingPathComponent(claude ? ".claude" : ".codex")
           : URL(fileURLWithPath: raw)))
-    id = digest(Data(self.home.path.utf8))
+    id = (claude ? "claude-" : "") + digest(Data(self.home.path.utf8))
     folder = systemPath(base).appendingPathComponent(id)
   }
   func file(_ slot: Slot) -> URL {
     switch slot {
-    case .config: return home.appendingPathComponent("config.toml")
+    case .config: return home.appendingPathComponent(id.hasPrefix("claude-") ? "settings.json" : "config.toml")
     case .models: return folder.appendingPathComponent("models.json")
     case .profile: return folder.appendingPathComponent("profile.aes")
     }

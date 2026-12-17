@@ -1,8 +1,19 @@
 import SwiftUI
 
+enum Tool: String, CaseIterable, Identifiable {
+  case codex = "Codex"
+  case claude = "Claude Code"
+  var id: String { rawValue }
+}
 @MainActor final class Controller: ObservableObject {
   @Published var input = "" { didSet { if oldValue != input { validate() } } }
-  @Published var selected = false
+  @Published var selected = Set<Tool>() { didSet { if ready && !key.isEmpty { validate() } } }
+  @Published var detected = Set<Tool>()
+  @Published var summaries: [Tool: Summary] = [:]
+  @Published var previews: [Tool: Summary] = [:]
+  @Published var issues: [Tool: String] = [:]
+  @Published var expanded = false
+  @Published var connected = Set<Tool>()
   @Published var address = baseURL
   @Published var settings = false
   @Published var updateNote = ""
@@ -12,29 +23,24 @@ import SwiftUI
   @Published var automatic = !UserDefaults.standard.bool(forKey: "disableAutomaticUpdates") {
     didSet { UserDefaults.standard.set(!automatic, forKey: "disableAutomaticUpdates") }
   }
-  var changedURL: Bool { address != (summary?.apiURL ?? baseURL) }
+  var savedURL: String { summaries[.codex]?.apiURL ?? summaries[.claude]?.apiURL ?? baseURL }
+  var changedURL: Bool { address != savedURL }
   func changeAddress(_ text: String) throws {
     let normalized = try endpoint(text)
     if normalized != address {
       input = ""
-      verification?.cancel()
-      checking = false
-      preview = nil
       address = normalized
+      expanded = true
       failed = false
       message = changedURL ? "请重新输入此地址的 Key，配置后生效。" : ""
     }
     settings = false
   }
-  @Published var detected = false
   @Published var busy = false
   @Published var checking = false
-  @Published var summary: Summary?
-  @Published var preview: Summary?
   @Published var message = ""
   @Published var failed = false
   @Published var ready = false
-  @Published var blocked = false
   private var verification: Task<Void, Never>?
   private var cycle: Task<Void, Never>?
   private var updateCycle: Task<Void, Never>?
@@ -74,33 +80,44 @@ import SwiftUI
     }
   }
   var key: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
-  var configured: Bool { summary != nil }
+  var configured: Bool { !summaries.isEmpty }
   var current: Bool { configured && key.isEmpty && !changedURL }
-  var shown: Summary? { key.isEmpty && !changedURL ? summary : preview }
-  var enabled: Bool { ready && !busy && !blocked && selected && (current || preview != nil) }
+  var installed: [Tool] { Tool.allCases.filter { summaries[$0] != nil } }
+  var chosen: [Tool] { Tool.allCases.filter { selected.contains($0) } }
+  var additions: [Tool] { chosen.filter { summaries[$0] == nil } }
+  var syncing: Bool { current && additions.isEmpty }
+  var folded: Bool { current && !expanded }
+  var shown: [Tool: Summary] { current ? summaries : previews }
+  var isConnected: Bool { connected.contains { summaries[$0]?.apiURL == address } }
+  var enabled: Bool {
+    ready && !busy && !checking && !selected.isEmpty && (current || !previews.isEmpty)
+  }
   var hint: String {
     if checking { return "正在验证…" }
-    if preview != nil { return "已连接 CPA" }
-    if !key.isEmpty && failed { return "验证未通过" }
+    if !previews.isEmpty { return "已连接 CPA" }
+    if !key.isEmpty { return selected.isEmpty ? "请勾选工具" : "验证未通过" }
     return "由 Mac 登录钥匙串保护"
   }
-  func checkCodex() {
-    let found = Engine.installed
-    if found && !detected { selected = true }
+  func checkTools() {
+    var found = Set<Tool>()
+    if Engine.installed { found.insert(.codex) }
+    if Claude.detected { found.insert(.claude) }
+    selected.formUnion(found.subtracting(detected))
     detected = found
   }
   func start() {
-    checkCodex()
-    do {
-      let store = try Store()
-      let state = try store.status()
-      summary = state.0
-      address = state.0?.apiURL ?? baseURL
-      blocked = state.1
-      selected = detected || configured
-      ready = true
-      if blocked { report(conflict) }
-    } catch { report(error) }
+    checkTools()
+    for tool in Tool.allCases {
+      do {
+        let state = try tool == .codex ? Store().status() : Claude().status()
+        summaries[tool] = state.0
+        if state.1 { issues[tool] = conflict.message }
+      } catch { issues[tool] = reason(error) }
+    }
+    selected.formUnion(installed)
+    address = savedURL
+    ready = true
+    report([])
     if ProcessInfo.processInfo.environment["CPA_SMOKE"] != "1" {
       updateCycle = Task {
         var next = Date()
@@ -121,85 +138,137 @@ import SwiftUI
       }
     }
   }
-  private func report(_ error: Error) {
-    failed = true
-    message = (error as? Failure)?.message ?? "操作未完成，请检查 Codex 配置和目录权限。"
+  private func reason(_ error: Error) -> String {
+    (error as? Failure)?.message ?? "操作未完成，请检查配置和目录权限。"
+  }
+  private func report(_ notes: [String]) {
+    failed = !issues.isEmpty
+    message =
+      (notes
+      + Tool.allCases.compactMap { t in
+        issues[t].map { t.rawValue + " · " + $0 }
+      }).joined(separator: "\n")
+    if issues.values.contains(where: { $0.contains("Key") }) { expanded = true }
   }
   private func validate() {
     verification?.cancel()
     checking = false
-    preview = nil
-    guard ready, !blocked else { return }
-    failed = false
-    message = ""
+    previews.removeAll()
+    guard ready, !busy else { return }
+    issues.removeAll()
+    report([])
     let token = key
     let url = address
-    guard !token.isEmpty else { return }
+    let targets = chosen
+    guard !token.isEmpty, !targets.isEmpty else { return }
     checking = true
     verification = Task {
-      do {
-        try await Task.sleep(nanoseconds: 450_000_000)
-        let catalog = try await Network.fetch(token, base: url, checkEngine: false)
-        guard !Task.isCancelled && key == token && address == url else { return }
-        preview = Summary(catalog)
-      } catch { if !Task.isCancelled { report(error) } }
-      if !Task.isCancelled { checking = false }
+      for tool in targets {
+        do {
+          if tool == targets.first { try await Task.sleep(nanoseconds: 450_000_000) }
+          let preview: Summary
+          if tool == .codex {
+            preview = Summary(try await Network.fetch(token, base: url, checkEngine: false))
+          } else {
+            preview = try await Claude.verify(token, base: url)
+          }
+          guard !Task.isCancelled && key == token && address == url else { return }
+          previews[tool] = preview
+        } catch {
+          if Task.isCancelled { return }
+          issues[tool] = reason(error)
+        }
+      }
+      if !Task.isCancelled {
+        checking = false
+        report([])
+      }
     }
   }
   func act() {
     guard enabled else { return }
-    let token = current ? nil : key
-    Task { _ = await update(token) }
+    let targets = current && !additions.isEmpty ? additions : chosen
+    let token = key.isEmpty ? nil : key
+    Task { _ = await update(targets, token: token) }
   }
   func manualRefresh() {
-    guard current && !busy && !blocked else { return }
-    Task { _ = await update(nil) }
+    guard current && !busy else { return }
+    Task { _ = await update(installed, token: nil) }
   }
   private func autoRefresh() async {
+    var targets = installed
     for delay in [0, 8, 30] {
+      if targets.isEmpty { return }
       if delay > 0 {
-        message += " \(delay) 秒后自动重试。"
         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
       }
-      guard !Task.isCancelled, current, !busy, !blocked else { return }
-      if !(await update(nil)) { return }
+      guard !Task.isCancelled, current, !busy, !settings, !inspecting else { return }
+      targets = await update(targets.filter { summaries[$0] != nil }, token: nil)
     }
   }
-  private func update(_ token: String?) async -> Bool {
-    guard !busy else { return false }
+  private func update(_ targets: [Tool], token: String?) async -> [Tool] {
+    guard !busy, !targets.isEmpty else { return [] }
     busy = true
-    failed = false
-    message = ""
     defer { busy = false }
-    do {
-      let result = try await Store().update(token, base: address)
-      summary = result.info
-      address = result.info.apiURL ?? baseURL
-      input = ""
-      selected = true
-      if result.info.pending {
-        message = "部分模型暂不可用，将在下次同步时确认。"
-      } else if result.changed {
-        message = "已更新。请完全退出并重启 Codex，再新建会话。"
-      } else {
-        message = "模型目录已是最新。"
+    var retry: [Tool] = []
+    var done: [Tool] = []
+    var restart: [Tool] = []
+    for t in targets {
+      if token != nil && previews[t] == nil { continue }
+      do {
+        let result: ResultInfo
+        let adding = summaries[t] == nil
+        if t == .codex {
+          let keyToUse = try adding && token == nil ? Claude().key(for: address) : token
+          result = try await Store().update(keyToUse, base: address, adding: adding)
+        } else {
+          result = try await Claude().update(token, base: address, adding: adding)
+        }
+        summaries[t] = result.info
+        connected.insert(t)
+        issues[t] = nil
+        done.append(t)
+        if result.changed { restart.append(t) }
+      } catch {
+        issues[t] = reason(error)
+        connected.remove(t)
+        if (error as? Failure)?.retry == true { retry.append(t) }
       }
-    } catch {
-      report(error)
-      return (error as? Failure)?.retry ?? false
     }
-    return false
-  }
-  func restore() {
-    guard configured, !busy else { return }
-    do {
-      try Store().restore()
-      blocked = false
-      summary = nil
-      address = baseURL
+    var notes: [String] = []
+    if !done.isEmpty {
       input = ""
-      failed = false
-      message = "已恢复原配置，请重新启动 Codex。"
-    } catch { report(error) }
+      expanded = false
+      address = savedURL
+      if !restart.isEmpty {
+        notes.append("已更新，请重启 " + restart.map(\.rawValue).joined(separator: "、") + "。")
+      } else if summaries[.codex]?.pending == true {
+        notes.append("部分模型暂不可用，将在下次同步时确认。")
+      } else {
+        notes.append("模型目录已是最新。")
+      }
+    }
+    report(notes)
+    return retry
+  }
+  func restore(_ tools: Set<Tool>) {
+    guard configured, !busy, !tools.isEmpty else { return }
+    busy = true
+    defer { busy = false }
+    input = ""
+    var restored: [String] = []
+    for t in installed where tools.contains(t) {
+      do {
+        if t == .codex { try Store().restore() } else { try Claude().restore() }
+        selected.remove(t)
+        connected.remove(t)
+        summaries[t] = nil
+        issues[t] = nil
+        restored.append(t.rawValue)
+      } catch { issues[t] = reason(error) }
+    }
+    address = savedURL
+    expanded = false
+    report(restored.isEmpty ? [] : ["已恢复原配置，请重启 " + restored.joined(separator: "、") + "。"])
   }
 }

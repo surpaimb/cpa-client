@@ -143,7 +143,7 @@ enum Updates {
     let options = NSWorkspace.OpenConfiguration()
     options.createsNewApplicationInstance = true
     let env = ProcessInfo.processInfo.environment
-    options.environment = env.filter { $0.key == "CODEX_HOME" || $0.key == "CPA_SMOKE" }
+    options.environment = env.filter { ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "CPA_SMOKE"].contains($0.key) }
     let app = try await NSWorkspace.shared.openApplication(at: target, configuration: options)
     guard app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { throw installFailure }
     for _ in 0..<120 {

@@ -4,6 +4,10 @@ import SwiftUI
 @main enum CPA {
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--claude-auth" {
+      guard args.count == 2 else { exit(1) }
+      do { try Claude.provide(args[1]); exit(0) } catch { exit(1) }
+    }
     if args.first == "--codex-auth" {
       guard args.count == 2 || args.count == 3 else { exit(1) }
       do {
@@ -30,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   func applicationDidFinishLaunching(_ notification: Notification) {
     setupMenus()
     window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 448, height: 524),
+      contentRect: NSRect(x: 0, y: 0, width: 478, height: 592),
       styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.title = "CPA"
@@ -64,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     controller.manualRefresh()
   }
   func menuNeedsUpdate(_ menu: NSMenu) {
-    menu.item(withTag: 1)?.isEnabled = controller.current && !controller.busy && !controller.blocked
+    menu.item(withTag: 1)?.isEnabled = controller.current && !controller.busy
   }
   func setupMenus() {
     let bar = NSMenu()
@@ -93,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     NSApp.mainMenu = bar
     let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     tray.button?.image = NSImage(systemSymbolName: "cloud.fill", accessibilityDescription: "CPA 菜单")
-    tray.button?.toolTip = "CPA · Codex 模型同步"
+    tray.button?.toolTip = "CPA · 模型同步"
     let menu = NSMenu()
     menu.autoenablesItems = false
     menu.delegate = self

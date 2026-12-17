@@ -43,7 +43,7 @@ try {
     if ($stderr.Wait(2000)) { Write-Host $stderr.Result }
     throw 'The installed app did not render, acknowledge status and close normally'
   }
-  if ((Test-Path "$env:CODEX_HOME\config.toml") -or (Test-Path "$env:CODEX_HOME\auth.json")) {
+  if ((Test-Path "$env:CODEX_HOME\config.toml") -or (Test-Path "$env:CODEX_HOME\auth.json") -or (Test-Path "$env:CLAUDE_CONFIG_DIR\settings.json")) {
     throw 'Launch wrote Codex configuration'
   }
   Write-Host "Windows $Version installed; WebView, React and IPC ready. Codex detected: $($state.detected)"

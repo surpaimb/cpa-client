@@ -103,7 +103,7 @@ Section "Uninstall"
     Goto loop
   blocked:
     FindClose $0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Codex 仍依赖 CPA。请先在 CPA 恢复原配置，退出托盘程序后再卸载。" /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "仍有工具依赖 CPA。请先在 CPA 恢复所有工具的原配置，退出托盘程序后再卸载。" /SD IDOK
     Abort
   done:
   FindClose $0

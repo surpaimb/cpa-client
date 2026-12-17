@@ -27,10 +27,10 @@ let incompatible = Failure("本机 Codex 无法加载模型目录，请更新 Co
 
 enum Engine {
   // PATH entries are presence hints only. Never run an arbitrary CLI to detect it.
-  static func hasCLI(in path: String) -> Bool {
+  static func hasCLI(in path: String, name: String = "codex") -> Bool {
     path.split(separator: ":").contains { entry in
       guard entry.hasPrefix("/") else { return false }
-      let file = String(entry) + "/codex"
+      let file = String(entry) + "/" + name
       var directory: ObjCBool = false
       return fm.fileExists(atPath: file, isDirectory: &directory) && !directory.boolValue
         && fm.isExecutableFile(atPath: file)
@@ -170,7 +170,8 @@ final class Network: NSObject, URLSessionTaskDelegate {
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) { completionHandler(nil) }
-  static func fetch(_ key: String, base: String, checkEngine: Bool) async throws -> Catalog {
+  enum ProbeError: Error { case unsupported }
+  static func request(_ url: URL, key: String, countFor model: String? = nil) async throws -> Object {
     guard (1...2048).contains(key.utf8.count), key.utf8.allSatisfy({ (33...126).contains($0) })
     else { throw Failure("请检查 API Key 格式。") }
     let config = URLSessionConfiguration.ephemeral
@@ -181,32 +182,45 @@ final class Network: NSObject, URLSessionTaskDelegate {
     config.timeoutIntervalForResource = 30
     let session = URLSession(configuration: config, delegate: Network(), delegateQueue: nil)
     defer { session.invalidateAndCancel() }
-    func get(_ url: URL) async throws -> Object {
-      var r = URLRequest(url: url)
+    var r = URLRequest(url: url)
+    if let model {
+      r.httpMethod = "POST"
+      r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      r.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+      r.setValue(key, forHTTPHeaderField: "x-api-key")
+      r.httpBody = try JSONSerialization.data(withJSONObject: [
+        "model": model, "messages": [["role": "user", "content": "ok"]]
+      ])
+    } else {
       r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-      do {
-        let (data, response) = try await session.data(for: r)
-        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-        case 200: break
-        case 401: throw Failure("Key 无效或已停用。")
-        case 403: throw Failure("当前 Key 无访问权限。")
-        case 429: throw Failure("请求过于频繁，请稍后再试。")
-        default: throw unavailable
-        }
-        guard data.count <= 16 * 1024 * 1024,
-          let object = try? JSONSerialization.jsonObject(with: data) as? Object
-        else { throw badCatalog }
-        return object
-      } catch let e as Failure { throw e } catch { throw unavailable }
     }
+    do {
+      let (data, response) = try await session.data(for: r)
+      switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+      case 200: break
+      case 401: throw Failure("Key 无效或已停用。")
+      case 403: throw Failure("当前 Key 无访问权限。")
+      case 429: throw Failure("请求过于频繁，请稍后再试。")
+      case 400, 404, 405, 422: throw ProbeError.unsupported
+      default: throw unavailable
+      }
+      guard data.count <= 16 * 1024 * 1024,
+        let object = try? JSONSerialization.jsonObject(with: data) as? Object
+      else { throw badCatalog }
+      return object
+    } catch let e as Failure { throw e }
+    catch let e as ProbeError where model != nil { throw e }
+    catch { throw unavailable }
+  }
+  static func fetch(_ key: String, base: String, checkEngine: Bool) async throws -> Catalog {
     guard var source = URLComponents(string: try endpoint(base) + "/models"),
       let requestURL = source.url else { throw badCatalog }
-    let plain = try await get(requestURL)
+    let plain = try await request(requestURL, key: key)
     guard let rows = plain["data"] as? [Object] else { throw badCatalog }
     let ids = Set(rows.compactMap { $0["id"] as? String })
     guard !ids.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
     source.queryItems = [URLQueryItem(name: "client_version", value: Engine.version())]
-    var catalog = try Catalog(try await get(source.url!), allowed: ids)
+    var catalog = try Catalog(try await request(source.url!, key: key), allowed: ids)
     if checkEngine, let exe = Engine.binary {
       try catalog.check { try Engine.run(exe, catalog: $0) }
     }

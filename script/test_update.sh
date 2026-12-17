@@ -7,5 +7,6 @@ mkdir "$tmp/codex"
 xcrun swiftc -D CPA_TESTING -import-objc-header macos/Config.h \
   macos/{Catalog,Storage,Profile,Updates}.swift macos/Tests/Update.swift \
   "build/$(uname -m).o" -lc++ -o "$tmp/check"
-CODEX_HOME="$tmp/codex" CPA_SMOKE=1 "$tmp/check" "$tmp" "$version"
+CODEX_HOME="$tmp/codex" CLAUDE_CONFIG_DIR="$tmp/claude" CPA_SMOKE=1 "$tmp/check" "$tmp" "$version"
 test ! -e "$tmp/codex/config.toml"
+test ! -e "$tmp/claude/settings.json"

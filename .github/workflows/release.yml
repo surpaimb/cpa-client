@@ -11,6 +11,7 @@ on:
       - 'script/build_and_run.sh'
       - 'script/smoke_macos.sh'
       - 'script/test_update.sh'
+      - 'script/test_claude.*'
       - 'macos/**'
       - 'src/**'
       - 'src-tauri/**'
@@ -111,6 +112,8 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw build/CPA.app/Contents/Info.plist)" = "$CPA_VERSION"
           codesign --verify --strict --deep --all-architectures build/CPA.app
           hdiutil verify -quiet "build/CPA-$CPA_VERSION-macos-universal.dmg"
+      - name: Check Claude Code configuration against an isolated Messages gateway
+        run: ./script/test_claude.sh --mock-only
       - name: Install from DMG and verify the app window
         timeout-minutes: 5
         run: ./script/smoke_macos.sh "build/CPA-$CPA_VERSION-macos-universal.dmg"

@@ -229,6 +229,7 @@ impl Catalog {
 
 pub const TEMPORARY: &str = "CPA 暂时不可用，请稍后重试";
 pub const NET: &str = "无法连接 CPA，请检查网络后重试";
+pub(crate) const UNSUPPORTED: &str = "网关不支持此请求";
 pub(crate) async fn get(req: reqwest::RequestBuilder) -> R<Value> {
     let mut r = req.send().await.map_err(|_| NET)?;
     match r.status().as_u16() {
@@ -236,6 +237,7 @@ pub(crate) async fn get(req: reqwest::RequestBuilder) -> R<Value> {
         401 => return Err("Key 无效或已停用".into()),
         403 => return Err("当前 Key 无访问权限".into()),
         429 => return Err("请求过于频繁，请稍后重试".into()),
+        400 | 404 | 405 | 422 => return Err(UNSUPPORTED.into()),
         500..=599 => return Err(TEMPORARY.into()),
         _ => return Err("无法获取模型列表，请检查服务状态".into()),
     }

@@ -16,6 +16,14 @@ struct Summary: Codable {
   var updated: Date
   var pending: Bool
   var apiURL: String? // older encrypted records implicitly use the default gateway
+  init(claude model: String, total: Int, base: String) {
+    self.model = model
+    self.total = total
+    visible = [model]
+    updated = Date()
+    pending = false
+    apiURL = base
+  }
   init(_ catalog: Catalog) {
     model = catalog.best
     visible = catalog.visible
@@ -46,6 +54,14 @@ private func configText(_ d: Data?) throws -> String {
 extension Store {
   func decode(_ data: Data) throws -> Profile {
     try Vault.open(Profile.self, data, tag: "state:" + id)
+  }
+  func codexKey(for base: String) throws -> String {
+    try locked {
+      guard let data = try contents(file(.profile)) else { throw invalidState }
+      let pr = try decode(data)
+      guard (pr.info.apiURL ?? baseURL) == base else { throw Failure("请重新输入此地址的 Key。") }
+      return pr.key
+    }
   }
   func block(_ exe: URL, base: String) throws -> String {
     let command = exe.path
@@ -95,8 +111,9 @@ extension Store {
       } catch { return (pr.info, true) }
     }
   }
-  func update(_ newKey: String?, base: String) async throws -> ResultInfo {
+  func update(_ newKey: String?, base: String, adding: Bool = false) async throws -> ResultInfo {
     let snapshot = try locked { try contents(file(.profile)) }
+    if adding && snapshot != nil { throw conflict }
     let key: String
     let address: String
     if let newKey {
