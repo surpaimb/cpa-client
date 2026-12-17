@@ -10,10 +10,13 @@ $env:CARGO_PROFILE_RELEASE_STRIP = "symbols"
 pnpm install --frozen-lockfile
 pnpm build
 pnpm exec vitest run src --pool=threads --maxWorkers=1 --no-isolate
+cargo test --locked --release -p employee-config-core --lib discovery::tests
 cargo test --locked --release -p cpa-cloud-employee-config --lib
 cargo build --locked --release -p cpa-cloud-employee-config
 .\scripts\windows\package.ps1 -Makensis "C:\Program Files (x86)\NSIS\makensis.exe"
 ```
+
+[Claude Code 配置与恢复](README.md#把-claude-code-加入现有配置)使用独立的 Windows DPAPI 加密记录。自动测试会在临时目录中校验接入、冲突保护、同步、恢复和 Codex 配置隔离。真实 Claude Code 请求还需在装有该 CLI 的 Windows 机器上验收。
 
 GitHub Actions 会在临时注册表项下使用模拟引导程序检查缺失、已安装和补装失败三种情形。构建完成后，在独立的配置目录中实际安装 EXE 并等待 WebView 加载界面、成功读取启动状态并正常关闭，再测试静默升级及重启。
 

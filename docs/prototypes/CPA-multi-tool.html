@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>CPA · 多工具配置交互原型</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;--ink:#122c39;--teal:#008373;--light:#e7f7f4;--muted:#536975;--rule:#dce6eb;color:var(--ink);background:#edf3f5}
+body,h1,h2,p{margin:0}
+body{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:24px 0}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{border:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:none;padding:0;min-height:38px;gap:7px}
+button:hover:enabled{background:#ecf6f5}
+button:active:enabled{transform:translateY(1px)}
+button:disabled{cursor:default;color:#899ba3}
+button,[type=checkbox]{touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #54a5f2;outline-offset:2px}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;flex:none;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.line,.brand,.status,.head,.mini,.row,.label,.actions,.key-state,footer,.controls,.info,.title,.footnote,.sides{display:flex;align-items:center}
+.sides,.head,.mini,footer,.title,.label,.info{justify-content:space-between}
+.holder{width:min(492px,100%);margin:auto 0}
+main{position:relative;background:white;border-radius:21px;box-shadow:0 15px 55px #18343f14,0 0 0 1px #20313f0c;padding:29px 30px 25px;min-height:582px;display:flex;flex-direction:column}
+main.expanded{min-height:646px;padding-bottom:13px}
+.brand{gap:12px;height:49px}
+.logo{height:49px;width:49px;border-radius:15px;background:linear-gradient(145deg,#0bb69c,#007766);display:grid;place-items:center}
+.logo svg{width:34px;height:34px}
+h1{font-size:24px;line-height:1.1;letter-spacing:-.65px}
+.subtitle{font-size:12.5px;color:var(--muted);margin-top:4px}
+.status{margin-left:auto;border-radius:18px;background:#eef2f4;color:#50616b;font-size:12px;font-weight:550;gap:6px;padding:6px 12px}
+.status::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.status.good{color:#017761;background:#e7f8f2}
+.status.warn,.warn{color:#b44328}
+.status.warn{background:#fff0e9}
+#connection{margin-top:20px}
+.summary{height:41px;display:flex;align-items:center;border:1px solid #cddbe0;border-radius:11px;padding:0 5px 0 9px;gap:1px}
+.summary:hover{border-color:#72b7ad}
+.key-state{flex:1;min-width:0;gap:8px;justify-content:flex-start;padding:0 3px;font-size:13px;color:#16794b;font-weight:540;white-space:nowrap}
+.key-state span{margin-left:auto;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:13px;font-weight:400}
+.ok{display:inline-grid;place-items:center;color:white;background:#45b56a;border-radius:50%;width:17px;height:17px;flex:none}
+.ok svg{width:12px;height:12px;stroke-width:2.8}
+.icon{width:36px;min-height:36px;flex:none;color:var(--teal)}
+.chev{width:28px;color:#627885}
+.expanded #connection{margin-top:23px}
+.label{height:36px;font-size:14px;font-weight:620;gap:5px}
+.label .address{margin-left:auto;min-width:0;font-size:13px;color:var(--teal);font-weight:540;max-width:65%}
+.address span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.field{width:100%;height:50px;padding:0 14px;justify-content:flex-start;border-radius:11px;border:1px solid #cddbe0;gap:14px;color:var(--muted);margin-top:4px}
+.field .mask{letter-spacing:1.6px;color:#172d38}
+.field svg:last-child{margin-left:auto}
+.hint{min-height:25px;margin-top:4px;font-size:12.5px;gap:6px;color:#197849}
+.hint.warn{color:#b44328}
+.hint.muted{color:var(--muted)}
+.head{height:43px;margin-top:10px;gap:6px}
+.head h2{font-size:14px;font-weight:650;flex:1}
+.head button:not(.icon){font-weight:550;color:var(--teal);gap:8px;padding:0 8px}
+.head .icon{width:36px}
+.list{border-radius:12px;border:1px solid #cedde1;overflow:auto;max-height:222px;overscroll-behavior:contain;scrollbar-width:thin}
+.list:focus-within{border-color:#7ab8b1}
+.row{min-height:55px;gap:12px;padding:7px 16px;cursor:pointer;position:relative}
+.row+.row{border-top:1px solid #d4e3e5}
+.row:has(input:checked){background:linear-gradient(110deg,#edf9f6,#e2f7f3)}
+.row:has(input:focus-visible){box-shadow:inset 0 0 0 2px #3885d4}
+.row:hover:has(input:enabled){background:#e6f4f1}
+.row.blocked{cursor:default;color:#687987}
+.row b{font-size:14.5px;font-weight:630;line-height:1.2;overflow-wrap:anywhere}
+.row small{margin-left:auto;white-space:nowrap;font-size:12px;color:#137655}
+.row small.off{color:#71808c}
+.row small.warning{color:#aa482b}
+input[type=checkbox]{appearance:none;flex:none;display:grid;place-items:center;width:18px;height:18px;cursor:pointer;margin:0 0 0 6px;border-radius:3px;border:1.3px solid #84949b;background:white}
+input[type=checkbox]:checked{background:#008772;border-color:#008772}
+input[type=checkbox]:checked::before{display:block;content:"";width:9px;height:5px;border:solid white;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+input[type=checkbox]:disabled{background:#edf2f4;border-color:#dae1e4;cursor:default}
+.mark{flex:none;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;font-size:13px;font-weight:700;letter-spacing:-.4px;background:#e8eef4;color:#4b6070}
+.mark svg{width:26px;height:26px}
+.mark.codex{background:linear-gradient(140deg,#213646,#112637);color:white}
+.mark.claude{background:linear-gradient(135deg,#ee7145,#d8592f);color:white}
+.mark.gemini{background:linear-gradient(45deg,#3182ff,#54b1ff 45%,#8566f6);color:white}
+.mini{width:100%;color:var(--muted);height:51px;font-size:13.5px;padding:0 3px}
+.mini .line{gap:6px}
+.mini svg{color:#81939d;width:15px}
+.main-action,.confirm{font-weight:620;font-size:15.5px;letter-spacing:.04em;border-radius:11px;min-height:45px;color:white;background:linear-gradient(165deg,#0a9f8a,#007b6c);width:100%}
+.main-action:hover:enabled,.confirm:hover:enabled{background:#007766}
+.main-action:disabled,.confirm:disabled{background:#e2eeed;color:#617d7b}
+.main-action svg{width:21px;height:21px;stroke-width:2.3}
+.footnote{color:var(--muted);font-size:13px;min-height:48px;padding:9px 0 13px;text-align:center;justify-content:center;overflow-wrap:anywhere}
+footer{margin-top:auto;border-top:1px solid #e2eaee;padding:9px 2px 0;color:var(--muted);font-size:13px}
+footer span{gap:7px}footer svg{width:16px;height:16px}
+.demo{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:14px 5px 0;color:var(--muted);font-size:12px}
+.demo .controls{gap:7px}
+select{border:1px solid #cddbe0;border-radius:8px;padding:6px 7px;background:white;color:#334a58}
+.demo .icon{min-height:32px;width:30px}
+dialog{width:min(413px,calc(100vw - 28px));border:none;border-radius:18px;padding:0;color:var(--ink);box-shadow:0 25px 75px #12243528;max-height:calc(100svh - 32px)}
+dialog::backdrop{background:rgb(20 41 55 / .35)}
+.dialog{padding:18px 20px;display:flex;flex-direction:column;max-height:calc(100svh - 36px);gap:12px}
+.title{flex:none}
+.title h2{font-size:18px;letter-spacing:-.3px}
+.title .icon{color:var(--muted)}
+.content{overflow-y:auto;scrollbar-width:thin;min-height:0;overscroll-behavior:contain}
+.search{display:flex;align-items:center;border:1px solid #cbd9de;border-radius:10px;padding:0 11px;gap:7px;color:var(--muted)}
+.search input{border:0;outline:none;min-width:0;width:100%;font:inherit;height:39px;color:var(--ink)}
+.search:focus-within{box-shadow:0 0 0 2px #98c6ff}
+.content .row{gap:9px;min-height:49px;padding:6px 7px;border-radius:7px;border-top:0}
+.content .row b{font-size:14px}
+.content .mark{width:29px;height:29px;border-radius:8px;font-size:12px}
+.content .mark svg{width:21px;height:21px}
+.content .row small{font-size:12px}
+.caption{font-size:12px;color:var(--muted);margin:11px 4px 6px;font-weight:500}
+.explain{font-size:13px;color:var(--muted);line-height:1.65;margin-bottom:9px}
+.box{padding:12px 0;display:grid;gap:8px}
+.box+.box,.info+.info{border-top:1px solid var(--rule)}
+.box select{width:100%;font-size:14px;height:41px}
+.info{gap:12px;min-height:43px}
+.info label{gap:9px}
+.choices{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.choices>*{flex:1;min-height:40px;font-size:14px}
+.secondary{border:1px solid #d9e2e6;color:#31505d}
+.line.moreinfo{gap:9px;font-weight:600}
+.box small{color:var(--muted);font-size:13px}
+.reveal{font-size:12px;color:var(--teal);padding:0 4px}
+.empty{color:var(--muted);padding:18px 0;text-align:center}
+@media(max-width:505px){
+ body{padding:0;background:white}
+ main{border-radius:0;box-shadow:none;padding:25px clamp(17px,6.2vw,30px) 16px}
+ .demo{border-top:1px solid var(--rule);margin:0 20px;padding:10px 0 12px}
+}
+@media(max-width:395px){
+ .row{gap:8px;padding:7px 9px}.row b{font-size:13px}.row small{font-size:11px}.row input[type=checkbox]{margin-left:0}
+ .content .row{gap:6px;padding:5px 3px}.content .row b{font-size:12.5px}.content .row small{font-size:11px}
+ .mark{width:32px;height:32px}.key-state,.key-state span{font-size:12px}.key-state{gap:5px}
+ .summary{padding-inline:3px}.chev{width:22px}.demo{justify-content:center}
+ .dialog{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="holder">
+<main id="app">
+  <header class="brand"><div class="logo" id="logo"></div><div><h1>CPA</h1><div class="subtitle" id="platform">Windows 客户端</div></div><span id="status" class="status"></span></header>
+  <section id="connection" aria-label="连接设置"></section>
+  <div class="head"><h2>选择工具</h2><button id="more"></button><button id="refresh" title="重新检测工具" aria-label="重新检测工具" class="icon"></button></div>
+  <div id="tools" class="list" role="group" aria-label="工具列表"></div>
+  <button class="mini" id="models"></button>
+  <button id="action" class="main-action"></button>
+  <div id="note" class="footnote" role="status"></div>
+  <footer><span class="line" id="backup"></span><button id="restore"></button></footer>
+</main>
+<aside class="demo" aria-label="原型演示">
+  <span>交互原型 · 仅使用示例数据</span>
+  <div class="controls">
+    <select id="scenario" aria-label="切换演示场景">
+      <option value="add">新增工具</option><option value="start">首次配置</option>
+      <option value="normal">日常使用</option><option value="saved">刚刚启动</option>
+      <option value="error">验证失败</option><option value="conflict">配置冲突</option>
+    </select>
+    <button class="icon" id="reset" title="重置演示" aria-label="重置演示"></button>
+  </div>
+</aside>
+</div>
+<dialog id="dialog" aria-labelledby="title"></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const paths={
+ check:'M4 12l5 5L20 6',plus:'M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M7.5 12h9M12 7.5v9',
+ down:'M6 9l6 6 6-6',up:'M6 15l6-6 6 6',right:'M9 5l7 7-7 7',x:'M6 6l12 12M6 18L18 6',
+ reset:'M3 10a9 9 0 1 1 2.7 8.4M3 4v6h6M12 7v6l3 2',refresh:'M21 11a9 9 0 1 0-2 6M21 4v7h-7',
+ lock:'M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3M12 14v2',
+ key:'M14 4a5 5 0 1 1-1 8L9 16H6v3H2v-4l9-9zM17 7h.1',
+ shield:'M12 2L4 5v6c0 6 5 9 8 11 3-2 8-5 8-11V5zM8 12l3 3 5-6',
+ search:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14M15 15l6 6',
+ settings:'M2 5h4m5 0h11M2 12h12m5 0h3M2 19h4m5 0h11M11 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M19 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M11 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+ codex:'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M7 8l4 4-4 4m5 0h5'
+};
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
+const tick='<i class="ok">'+icon('check')+'</i>';
+$('logo').innerHTML='<svg viewBox="0 0 32 32" stroke="white" style="color:white;stroke-width:3.4" aria-hidden="true"><path d="m25 9-9-5L5 10v12l11 6 9-5"/><path d="m24 15-8-4-5 3v5l5 3 8-4" opacity=".65"/></svg>';
+$('more').innerHTML=icon('plus')+'更多工具';
+$('reset').innerHTML=icon('reset');
+$('refresh').innerHTML=icon('refresh');
+$('backup').innerHTML=icon('shield')+'自动备份';
+$('restore').innerHTML=icon('reset')+'恢复原配置';
+const tools=['Codex','Claude Code','Gemini CLI','OpenCode','OpenClaw','Hermes Agent','Grok Build','Pi','MiniMax Code','Claude Desktop','Kimi Code','DeepSeek Harness','Antigravity','Oh My Pi','GitHub Copilot CLI','WorkBuddy','CodeBuddy CLI','ZCode','Qoder CLI'];
+const labels=['','','','OC','CL','H','G','Pi','M','CD','K','DS','A','OP','GH','W','CB','Z','Q'];
+const modelNames=['gpt-6.3-astra','Claude Sonnet','Gemini Pro','GPT','GPT','GPT','GPT','GPT','GPT'];
+const urls=['https://cpa.aishui.ren/v1','https://gateway.example/v1'];
+function mark(i){
+ const key=['codex','claude','gemini'][i]||'';
+ let inner=labels[i];
+ if(i===0)inner=icon('codex');
+ if(i===1)inner='<svg viewBox="0 0 24 24" style="stroke-width:2.2" aria-hidden="true">'+[0,30,60,90,120,150].map(a=>'<path d="M12 1.5v21" transform="rotate('+a+' 12 12)"/>').join('')+'</svg>';
+ if(i===2)inner='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill="white" stroke="none" d="M12 0Q13.6 10.2 24 12 13.8 13.7 12 24 10.2 13.7 0 12 10.2 10.1 12 0Z"/></svg>';
+ return '<span class="mark '+key+'" aria-hidden="true">'+inner+'</span>';
+}
+let configured,selected,detected,expanded,auth,haveKey,endpoint,savedEndpoint,changed,notice,conflicts,timer,automatic=true;
+const ids=tools.map((_,i)=>i);
+const active=()=>ids.filter(i=>selected.has(i));
+const pending=()=>active().filter(i=>!configured.has(i)||changed);
+const syncable=()=>active().filter(i=>configured.has(i));
+function reset(){
+ clearTimeout(timer);
+ if($('dialog').open)$('dialog').close();
+ const s=$('scenario').value;
+ configured=new Set(s==='start'?[]:[0]);
+ selected=new Set(s==='add'||s==='conflict'?[0,1]:[0]);
+ detected=new Set([0,1,2]);
+ expanded=s==='start'||s==='error';
+ haveKey=s!=='start';changed=false;
+ auth=s==='start'?'none':s==='error'?'error':s==='saved'?'saved':'ok';
+ endpoint=savedEndpoint=0;automatic=true;notice='';
+ conflicts=new Set(s==='conflict'?[1]:[]);
+ render();
+ if(auth==='saved')timer=setTimeout(()=>{if(auth==='saved'){auth='ok';render()}},2800);
+}
+function row(i,mode,set,status){
+ const blocked=mode==='more'&&i>=9;
+ const conflict=conflicts.has(i)&&mode!=='restore';
+ const label=status||(conflict?'配置冲突':configured.has(i)?'已配置':detected.has(i)?'已检测到':blocked?'待适配':'预配置');
+ return '<label class="row '+(blocked?'blocked':'')+'">'+mark(i)+'<b>'+tools[i]+'</b><small class="'+(conflict?'warning':blocked||!detected.has(i)&&!configured.has(i)?'off':'')+'">'+label+'</small><input data-tool="'+i+'" type="checkbox" aria-label="'+tools[i]+'" '+(set.has(i)?'checked ':'')+(blocked?'disabled':'')+'></label>';
+}
+function bindChecks(root,set,done){
+ root.querySelectorAll('[data-tool]').forEach(input=>input.onchange=()=>{
+   const id=+input.dataset.tool;
+   if(input.checked)set.add(id);else set.delete(id);
+   done(id);
+ });
+}
+function connection(){
+ const connected=auth==='ok', subtitle=connected?'已连接 CPA':auth==='saved'?'已保存':'未连接';
+ const address=urls[endpoint].slice(8);
+ const settings='<button class="icon" title="API 地址与自动更新" aria-label="设置" id="settings">'+icon('settings')+'</button>';
+ $('app').classList.toggle('expanded',expanded);
+ if(!expanded){
+  $('connection').innerHTML='<div class="summary"><button id="expand" class="key-state" aria-expanded="false" title="展开并管理 Key">'+(connected?tick:icon('lock'))+subtitle+'<span>'+address+'</span></button>'+settings+'<button id="toggle" class="icon chev" aria-label="展开 Key" aria-expanded="false" title="展开 Key">'+icon('down')+'</button></div>';
+  $('toggle').onclick=$('expand').onclick=()=>{expanded=true;connection();$('fake').focus()};
+ }else{
+  const label=auth==='error'?'验证未通过，请重新填入示例 Key':connected?tick+'已连接 CPA':auth==='saved'?'已保存，正在验证…':changed?'地址已更换，请重新填入示例 Key':'原型只使用示例 Key';
+  const action=connected||auth==='saved'?'更换示例 Key':'填入示例 Key';
+  $('connection').innerHTML='<div class="label"><span>API Key</span><button class="address" id="settings" aria-label="设置" title="API 地址与自动更新"><span>'+address+'</span>'+icon('settings')+'</button>'+
+  (haveKey&&auth!=='error'?'<button id="toggle" class="icon chev" aria-expanded="true" title="收起 Key" aria-label="收起 Key">'+icon('up')+'</button>':'')+'</div>'+
+  '<button class="field" id="fake" aria-label="'+action+'" title="'+action+'">'+icon('key')+(connected||auth==='saved'?'<span class="mask">••••••••••••••••</span>':'点击填入示例 Key')+icon('lock')+'</button>'+
+  '<div class="hint line '+(auth==='error'?'warn':connected?'':'muted')+'" role="status">'+label+(changed&&haveKey?'<button class="reveal" id="undoKey">取消更换</button>':'')+'</div>';
+  if($('toggle'))$('toggle').onclick=()=>{
+    if(changed){endpoint=savedEndpoint;changed=false;auth='ok';notice='已保留原有连接'}
+    expanded=false;render();$('expand').focus()
+  };
+  if($('undoKey'))$('undoKey').onclick=()=>{endpoint=savedEndpoint;auth='ok';changed=false;expanded=false;notice='已保留原有连接';render()};
+  $('fake').onclick=()=>{
+   if(connected||auth==='saved'){auth='none';changed=haveKey;notice='';render();$('fake').focus();return}
+   auth='ok';changed=haveKey;notice='';render();$('action').focus()
+  };
+ }
+ $('settings').onclick=showSettings;
+}
+function update(){
+ const todo=pending(), current=syncable(), chosen=active(), conflictsHere=chosen.filter(i=>conflicts.has(i));
+ const ok=auth==='ok';
+ const label=auth==='error'||conflictsHere.length?'需检查':!ok&&auth==='saved'?'验证中':todo.length||!configured.size?'待配置':'已配置';
+ $('status').className='status '+(label==='已配置'?'good':label==='需检查'?'warn':'');
+ $('status').textContent=label;
+ $('models').innerHTML='<span>自动匹配模型</span><span class="line">查看模型'+icon('right')+'</span>';
+ $('models').disabled=!chosen.length||!ok;
+ $('action').disabled=!ok||!chosen.length;
+ $('restore').disabled=!configured.size;
+ $('action').innerHTML=todo.length||!configured.size?icon('check')+'一键配置':icon('refresh')+'同步模型';
+ let msg='配置前自动备份，可随时恢复';
+ if(!chosen.length)msg='请选择工具，取消勾选不会撤销配置';
+ else if(auth==='error')msg='原配置仍保留，请检查连接';
+ else if(auth==='saved')msg='正在验证已保存的 Key';
+ else if(!ok)msg='填入示例 Key 后即可配置';
+ else if(changed)msg='仅更换选中工具的连接，其他配置保持不变';
+ else if(conflictsHere.length)msg=tools[conflictsHere[0]]+' 有现有配置，确认前不会覆盖';
+ else if(todo.length===1&&configured.size===1&&configured.has(0))msg='仅新增 '+tools[todo[0]]+'，保留 Codex 配置';
+ else if(todo.length&&configured.size)msg='仅新增 '+todo.length+' 个工具，已有配置保留';
+ else if(!todo.length&&current.length)msg='已配置 '+configured.size+' 个工具，模型自动同步';
+ $('note').textContent=notice||msg;
+}
+function render(){
+ connection();
+ const list=$('tools');
+ const order=ids.filter(i=>detected.has(i)||configured.has(i)||selected.has(i));
+ list.innerHTML=order.map(i=>row(i,'main',selected)).join('')||'<div class="empty">从「更多工具」中选择要配置的工具</div>';
+ bindChecks(list,selected,()=>{notice='';update()});
+ update();
+}
+const dlg=$('dialog');
+const close=()=>dlg.close();
+function modal(title,body,buttons='',extra=''){
+ dlg.innerHTML='<div class="dialog"><div class="title"><h2 id="title">'+title+'</h2><button class="icon" aria-label="关闭" title="关闭" id="close">'+icon('x')+'</button></div>'+extra+'<div id="content" class="content">'+body+'</div>'+(buttons?'<div class="choices">'+buttons+'</div>':'')+'</div>';
+ $('close').onclick=close;
+ if(!dlg.open)dlg.showModal();
+}
+const confirmButton=text=>'<button id="confirm" class="confirm">'+text+'</button>';
+const cancelButton='<button id="cancel" class="secondary">取消</button>';
+function showSettings(){
+ modal('设置','<div class="box"><div class="sides"><b>API URL</b><button class="reveal" id="defaults">恢复默认</button></div>'+
+ '<select id="endpoint" aria-label="API URL">'+urls.map((x,n)=>'<option value="'+n+'" '+(n===endpoint?'selected':'')+'>'+x+'</option>').join('')+'</select>'+
+ '<small>演示仅提供两个示例地址，切换后需重新验证 Key。</small></div>'+
+ '<div class="box"><div class="info"><label class="line"><input id="auto" type="checkbox" '+(automatic?'checked':'')+'>自动安装更新</label><button class="reveal" id="check">'+icon('refresh')+'检查更新</button></div><small id="version" role="status">空闲时检查并安装更新</small></div>',confirmButton('确定'));
+ $('defaults').onclick=()=>{$('endpoint').value='0'};
+ $('check').onclick=()=>{$('version').textContent='已是最新版本（演示）'};
+ $('confirm').onclick=()=>{
+  automatic=$('auto').checked;
+  const next=+$('endpoint').value;
+  if(next!==endpoint){
+    endpoint=next;expanded=true;changed=haveKey;auth='none';notice='';
+  }
+  close();render()
+ }
+}
+$('more').onclick=()=>{
+ const chosen=new Set(selected);
+ modal('更多工具','',cancelButton+confirmButton('确定'),'<div class="search">'+icon('search')+'<input id="search" aria-label="搜索工具" type="search" placeholder="搜索工具" maxlength="48" autocomplete="off" autofocus></div>');
+ const draw=()=>{
+   const q=$('search').value.toLowerCase().replace(/\s/g,'');
+   const results=ids.filter(i=>tools[i].toLowerCase().replace(/\s/g,'').includes(q));
+   const groups=[['已检测或已配置',results.filter(i=>detected.has(i)||configured.has(i))],['未检测到，可预配置',results.filter(i=>i<9&&!detected.has(i)&&!configured.has(i))],['待适配',results.filter(i=>i>=9)]];
+   $('content').innerHTML=groups.map(([name,matches])=>matches.length?'<div class="caption">'+name+'</div>'+matches.map(i=>row(i,'more',chosen)).join(''):'').join('')||'<div class="empty">没有匹配的工具</div>';
+   const count=()=>{$('confirm').textContent='确定（'+chosen.size+'）'};
+   bindChecks($('content'),chosen,count);count()
+ };
+ $('search').oninput=draw;draw();$('search').focus();$('cancel').onclick=close;
+ $('confirm').onclick=()=>{
+   const added=ids.filter(i=>!selected.has(i)&&chosen.has(i));selected=chosen;notice='';close();render();
+   if(added.length)$('tools').querySelector('[data-tool="'+added[0]+'"]').closest('.row').scrollIntoView({block:'nearest'})
+ };
+};
+$('models').onclick=()=>{
+ modal('自动匹配模型','<p class="explain">下面仅演示匹配结果。实际可用模型取决于 Key 权限、接口和工具版本。</p>'+
+ active().map(i=>'<div class="box"><div class="line moreinfo">'+mark(i)+tools[i]+'</div><small>默认使用 '+modelNames[i]+' · 示例</small></div>').join(''),confirmButton('知道了'));
+ $('confirm').onclick=close;
+};
+$('refresh').onclick=()=>{notice='已重新检测，发现 '+detected.size+' 个工具';render()};
+$('restore').onclick=()=>{
+ const chosen=new Set();
+ modal('恢复原配置','<p class="explain">只恢复勾选的工具，其他工具的连接保持不变。</p>'+
+ ids.filter(i=>configured.has(i)).map(i=>row(i,'restore',chosen,'已备份')).join(''),cancelButton+confirmButton('确认恢复'));
+ $('cancel').onclick=close;
+ $('confirm').disabled=true;
+ bindChecks($('content'),chosen,()=>{$('confirm').disabled=!chosen.size});
+ $('confirm').onclick=()=>{
+   if(!chosen.size)return;
+   for(const i of chosen){configured.delete(i);selected.delete(i)}
+   if(!configured.size){expanded=true;haveKey=false;auth='none';changed=false}
+   notice=chosen.size===1?'已恢复 '+tools[[...chosen][0]]+' 的原配置':'已恢复 '+chosen.size+' 个工具的原配置';
+   close();render()
+ };
+};
+function apply(){
+ const todo=pending(),ready=todo.filter(i=>!conflicts.has(i));
+ if(!todo.length){notice='已同步 '+syncable().length+' 个工具的模型';render();return}
+ for(const i of ready)configured.add(i);
+ if(ready.length){expanded=false;haveKey=true;savedEndpoint=endpoint;changed=false}
+ notice=ready.length!==todo.length?'已跳过冲突项，保留原配置':ready.length===1?'已配置 '+tools[ready[0]]+'，原配置已备份':'已配置 '+ready.length+' 个工具，原配置已备份';
+ render()
+}
+$('action').onclick=()=>{
+ if(auth!=='ok'||!active().length)return;
+ const conflict=pending().filter(i=>conflicts.has(i));
+ if(conflict.length){
+   modal('保留现有配置','<p class="explain">'+tools[conflict[0]]+' 的设置已被其他程序改动。跳过此工具，其他已配置工具不受影响。</p>',cancelButton+confirmButton('跳过冲突项'));
+   $('cancel').onclick=close;
+   $('confirm').onclick=()=>{for(const i of conflict)selected.delete(i);close();if(pending().length)apply();else{notice='已跳过 '+tools[conflict[0]]+'，原配置未改动';render()}};
+ }else if(changed){
+   modal('更换连接？','<p class="explain">仅为 '+active().map(i=>tools[i]).join('、')+' 更换连接，其他工具继续使用原配置。</p>',cancelButton+confirmButton('确认更换'));
+   $('cancel').onclick=close;$('confirm').onclick=()=>{close();apply()}
+ }else apply();
+};
+$('scenario').onchange=reset;$('reset').onclick=reset;
+if(navigator.platform.startsWith('Mac'))$('platform').textContent='macOS 客户端';
+reset();
+</script>
+</body>
+</html>

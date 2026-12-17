@@ -2,15 +2,15 @@
 
 正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
-该客户端沿用 CPA Windows 0.2.2 的 Codex 接入流程，使用 SwiftUI、AppKit、CryptoKit 和 toml++ 原生实现。构建目标为 macOS 12 及以上的 Apple 芯片和 Intel Mac，实际可用范围还取决于所安装的 Codex。
+该客户端使用 SwiftUI、AppKit、CryptoKit 和 toml++ 原生实现。构建目标为 macOS 12 及以上的 Apple 芯片和 Intel Mac，实际可用范围还取决于本机工具版本。
 
 ## 安装与使用
 
 1. 打开 DMG，将 CPA 拖到「应用程序」。推出磁盘映像后，从「应用程序」打开 CPA。
-2. 粘贴 CPA 的客户端 API Key，选中 Codex，点击「一键配置」。
+2. 粘贴 CPA 的客户端 API Key，勾选目标工具，点击「一键配置」。[Claude Code 接入和恢复](README.md#把-claude-code-加入现有配置)可在 v0.2.6 预览版中试用。
 3. 完全退出并重启 Codex，新建会话。默认优先使用 gpt-6.3-astra。该模型不可用时会选用当前 Key 支持的第一个可见模型。
 4. 配置后关窗会留在菜单栏，打开时及每 30 分钟自动同步模型。退出应用会暂停后台同步，仍然保留配置。
-5. 请保持 CPA.app 的安装位置不变。要切换回原设置或卸载，请先在 CPA 中点「恢复原配置」和「确认恢复」，再重启 Codex。
+5. 请保持 CPA.app 的安装位置不变。要切换回原设置或卸载，请先在 CPA 中点「恢复原配置」和「确认恢复」，再重启对应工具。
 
 ## 文件与保护
 
@@ -26,9 +26,12 @@
 ```bash
 ./script/build_and_run.sh --build
 ./script/build_and_run.sh --test
+./script/test_claude.sh --mock-only
 ./script/build_and_run.sh --verify
 ./script/build_and_run.sh --package
 ```
+
+已安装 Claude Code 时，可运行 `./script/test_claude.sh`，让本机 CLI 读取临时配置并向本机模拟网关发起一次对话。脚本使用随机测试凭据和隔离的配置目录，不使用个人 Key。
 
 产物在 build/ 下。默认 Run 动作会启动本地构建。--verify 用临时 CODEX_HOME 验证启动。--test 读取本机 Codex 自带模型目录并在隔离目录测试，Intel 测试在 Apple 芯片上使用 Rosetta。单独的钥匙串测试使用随机生成的测试条目并在结束时检查清理结果。
 

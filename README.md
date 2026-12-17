@@ -1,6 +1,8 @@
 # CPA Client
 
-把 Codex 桌面端或 CLI 接入 CPA。打开应用，粘贴 CPA 客户端 Key，勾选 Codex，点击「一键配置」。客户端会自动获取当前 Key 可用的模型，无需手填供应商和模型 ID。
+粘贴 CPA 客户端 Key，勾选工具，点击「一键配置」。客户端自动匹配模型，无需手填供应商和模型 ID。
+
+v0.2.5 提供 Codex 桌面端和 CLI 配置。v0.2.6 预览版增加 Claude Code、折叠式 Key 设置和按工具恢复。正式下载请以官网版本号为准。
 
 ## 下载
 
@@ -17,20 +19,38 @@
 
 Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
 
-## 首次配置
+## 首次配置 Codex
 
 1. CPA 启动时会检测 Codex。未检测到时，点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex 后点击重新检测。也可先勾选 Codex 进行预配置。
 2. 在 CPA 输入专用的 **CPA 客户端 Key**。默认地址为 `https://cpa.aishui.ren/v1`。可先点击 API Key 右侧的地址修改 API URL，再输入该服务的 Key。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
 3. 确认勾选 Codex，点击「一键配置」。配置完成后，完全退出并重启 Codex，**新建会话**。
 4. 默认优先选择 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。
 
-配置生效后，Codex 的模型请求会发往上述网关。请确认你有权将当前项目的相关内容发送给该服务。安装包和源码均不附带可用 Key。
+配置生效后，所选工具的模型请求会发往上述网关。请确认你有权将当前项目的相关内容发送给该服务。安装包和源码均不附带可用 Key。
+
+## 把 Claude Code 加入现有配置
+
+在 v0.2.6 预览版中，启动时会检查 Codex 和 Claude Code。未检测到的工具可以从「更多工具」展开。首次使用时输入 Key，配置成功后输入区自动收起。「已保存」表示有本机记录，验证通过后才会显示「已连接 CPA」。点击状态可更换 Key，点击地址可打开设置。
+
+1. 已用 CPA 配置过 Codex 时，直接勾选 Claude Code。保持地址不变、留空 Key，点击「一键配置」。即使 Codex 也勾选了，这次操作也只新增 Claude Code。
+2. 完全退出并重启 Claude Code。在「查看模型」中可核对每个工具使用的网关和模型。Claude Code 和 Codex 分别保存自己的凭据，切换地址时必须重新输入 Key。
+3. 如需撤销，点「恢复原配置」，选择 Claude Code 并确认。取消勾选仅改变本次操作范围。更换 Key 时请检查勾选范围，所有勾选的工具都会尝试应用新 Key。
+
+Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claude`。CPA 通过 `apiKeyHelper` 提供凭据，保留原有权限等无关设置。检测到已有认证助手、网关、认证变量或接管字段被外部修改时会暂停写入。使用自定义目录时，两个应用需使用同一个 `CLAUDE_CONFIG_DIR`。请检查终端及项目中是否存在覆盖用户设置的环境变量。
+
+### 网关要求
+
+| 工具 | 所需接口和选模方式 |
+| --- | --- |
+| Codex | 使用 Responses、`GET /v1/models` 和带 `client_version` 的 Codex 模型目录。 |
+| Claude Code | 从 `GET /v1/models` 选出候选，依次尝试最多四个，优先 Sonnet 及其他 Claude 模型。用固定短文本调用 `POST /v1/messages/count_tokens`，将首个通过检查的模型设为默认及三个模型别名。实际对话需要 `POST /v1/messages`。 |
+
+Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉末尾的 `/v1`，保留自定义路径前缀。计数检查不生成模型回复，无法保证上游实际对话一定成功。配置失败时可单独重试该工具。
 
 ## 接口地址与自动更新
 
 - 点击 API Key 右侧的地址打开设置。可填 HTTPS 地址，HTTP 仅支持本机回环地址。只填域名时自动补上 `/v1`。不要在 URL 中填写账号、密钥、查询参数或片段。
 - 更换地址会清空本次输入。确认地址属于可信服务后再输入对应的 Key，验证并点击「一键配置」才会替换现有配置。旧地址和 Key 在此之前仍有效。使用「恢复默认」可切回默认网关。
-- 自建网关需提供 Responses 接口、`/models` 列表，以及带 `client_version` 参数的 Codex 模型目录。只有通用模型列表的服务无法完成配置。
 - 从 v0.2.5 起，默认启动后及每 6 小时检查稳定版。空闲时自动校验、安装并重启 CPA。设置中可以关闭自动安装，手动点击「检查更新」后再选「安装并重启」。正在编辑时会暂缓安装。v0.2.4 及更早版本需先手动安装一次新版。
 - 更新只访问官网，不使用用户配置的 API 地址或 Key。客户端校验 Ed25519 签名、版本号和对应平台的 SHA-256，拒绝降级。Windows 需安装到默认目录，Mac 需从可写的应用程序目录启动。更新签名与操作系统的代码签名、公证相互独立。
 
@@ -39,10 +59,10 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 | 操作 | 结果 |
 | --- | --- |
 | 关闭已配置的 CPA 窗口 | 留在 Windows 托盘或 Mac 菜单栏，每 30 分钟同步模型。 |
-| 退出 CPA | 暂停自动同步，Codex 保留当前配置。重新打开 CPA 时会补同步。 |
-| 点击「恢复原配置」并确认 | 撤销 CPA 写入的配置，清除对应的本机凭据和模型目录。完成后重启 Codex。 |
+| 退出 CPA | 暂停自动同步，已接入的工具保留当前配置。重新打开 CPA 时会补同步。 |
+| 点击「恢复原配置」并确认 | 撤销 CPA 写入的配置，清除对应的本机凭据和模型目录。完成后重启相应工具。 |
 
-**移动或卸载 CPA 前请先恢复原配置。** Codex 会按安装路径调用 CPA 获取凭据。请避免同时用其他配置器修改同一供应商，遇到冲突时 CPA 会暂停写入。
+**移动或卸载 CPA 前请先恢复所有工具的原配置。** 已接入的工具会按安装路径调用 CPA 获取凭据。请避免同时用其他配置器修改同一供应商，遇到冲突时 CPA 会暂停写入。
 
 客户端在 `CODEX_HOME`（默认 `~/.codex`）中更新 `config.toml`，不会把 CPA Key 写进该文件，也不会替换用户的 `auth.json`。Windows 使用当前用户的 DPAPI 保护凭据，macOS 使用登录钥匙串保护加密密钥。恢复本地配置不会撤销服务端的 Key。
 
@@ -54,4 +74,4 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 - [发布新版与自动同步](site/sync/) · 推送 `vX.Y.Z` 标签后，[GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 自动构建两端安装包、发布 Release 并验证官网同步结果。
 - [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE)
 
-本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。当前版本仅为 Codex 提供接入配置，可连接兼容的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。
+本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。客户端可以连接兼容的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。
