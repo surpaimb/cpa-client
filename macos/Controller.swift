@@ -25,10 +25,15 @@ import SwiftUI
     if !key.isEmpty && failed { return "验证未通过" }
     return "由 Mac 登录钥匙串保护"
   }
+  func checkCodex() {
+    let found = Engine.installed
+    if found && !detected { selected = true }
+    detected = found
+  }
   func start() {
+    checkCodex()
     do {
       let store = try Store()
-      detected = Engine.binary != nil || fm.fileExists(atPath: store.home.path)
       let state = try store.status()
       summary = state.0
       blocked = state.1

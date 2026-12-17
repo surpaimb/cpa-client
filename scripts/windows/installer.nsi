@@ -1,5 +1,6 @@
 ﻿Unicode True
 !include "MUI2.nsh"
+!include "x64.nsh"
 Name "CPA"
 OutFile "CPA-${CPA_VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Aishui CPA"
@@ -22,7 +23,14 @@ VIAddVersionKey LegalCopyright "Aishui"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
+!include "WebView2.nsh"
 Section
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "CPA 需要 64 位 Windows。" /SD IDOK
+    SetErrorLevel 3
+    Abort
+  ${EndIf}
+  Call EnsureWebView2
   SetShellVarContext current
   SetOutPath "$INSTDIR"
   File "CPA.exe"

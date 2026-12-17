@@ -137,12 +137,7 @@ fn configure(d: &mut DocumentMut, p: &Paths, model: &str, exe: &Path) -> R<()> {
 pub fn info() -> R<Status> {
     let p = Paths::current()?;
     let _guard = p.lock()?;
-    let detected = catalog::codex_exe().is_some()
-        || dirs::home_dir().is_some_and(|home| {
-            employee_config_core::detect_clients(&home)
-                .iter()
-                .any(|x| x.id == "codex" && x.detected)
-        });
+    let detected = crate::detection::installed();
     let data = read(&p.state())?;
     let profile = data
         .as_deref()

@@ -2,7 +2,7 @@
 
 正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
-客户端面向 Windows x64，运行需要 WebView2。构建使用 Node.js 22、pnpm 11.25.0、Rust GNU、WinLibs MinGW 和 NSIS 3。请从仓库根目录在 PowerShell 中执行。包名保留原工作区名称，以便复用锁文件。
+客户端面向 Windows x64，运行需要 WebView2。打包时联网获取微软 Evergreen 引导程序并验证发布者签名。安装前检查系统和当前用户的 WebView2 注册信息，缺失时自动联网补装并复查。补装失败会停止安装，不会覆盖现有客户端。可先使用[微软官方离线安装包](https://developer.microsoft.com/microsoft-edge/webview2/)安装运行时再重试。构建使用 Node.js 22、pnpm 11.25.0、Rust GNU、WinLibs MinGW 和 NSIS 3。请从仓库根目录在 PowerShell 中执行。包名保留原工作区名称，以便复用锁文件。
 
 ```powershell
 $env:RUSTUP_TOOLCHAIN = "1.90.0-x86_64-pc-windows-gnu"
@@ -14,6 +14,8 @@ cargo test --locked --release -p cpa-cloud-employee-config --lib
 cargo build --locked --release -p cpa-cloud-employee-config
 .\scripts\windows\package.ps1 -Makensis "C:\Program Files (x86)\NSIS\makensis.exe"
 ```
+
+GitHub Actions 会在临时注册表项下使用模拟引导程序检查缺失、已安装和补装失败三种情形。构建完成后，在独立的配置目录中实际安装 EXE 并等待 WebView 加载界面、成功读取启动状态并正常关闭。
 
 如已安装不同路径的 NSIS，请调整 `-Makensis`。输出位于 `target/windows-package/`。默认使用随本版本安装包发布的第三方声明。可通过 `-NoticesOnly` 单独验证。依赖清单或锁文件发生变化时，请提供经复核的新版声明目录 `-LegalSource`，其中需包含 `manifest.json` 及其引用的许可文件。
 

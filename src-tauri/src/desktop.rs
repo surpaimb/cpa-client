@@ -18,6 +18,35 @@ use windows_sys::Win32::{
 };
 use zeroize::Zeroizing;
 #[tauri::command]
+fn window_ready(window: tauri::WebviewWindow) -> R<()> {
+    window.set_title("CPA").map_err(|_| "无法更新窗口".into())
+}
+
+#[tauri::command]
+fn detect_codex() -> bool {
+    crate::detection::installed()
+}
+
+#[tauri::command]
+fn open_codex_guide() -> R<()> {
+    // No URL, program or arguments are accepted from the WebView.
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: isize, operation: *const u16, file: *const u16,
+            args: *const u16, dir: *const u16, show: i32,
+        ) -> isize;
+    }
+    let guide: Vec<_> = "https://developers.openai.com/codex/quickstart/\0".encode_utf16().collect();
+    let null = std::ptr::null();
+    // SAFETY: fixed NUL-terminated HTTPS URL with the system default handler.
+    if unsafe { ShellExecuteW(0, null, guide.as_ptr(), null, null, 1) } <= 32 {
+        return Err("无法打开浏览器，请访问 developers.openai.com/codex/quickstart/".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn status() -> R<Status> {
     profile::info()
 }
@@ -219,6 +248,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             status,
+            window_ready,
+            detect_codex,
+            open_codex_guide,
             verify,
             apply,
             sync_models,

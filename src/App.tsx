@@ -11,6 +11,7 @@ const shapes = {
   box: "m7 8 4 4-4 4m6 0h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2",
   close: "M6 6l12 12M18 6 6 18",
   lock: "M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3",
+  external: "M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4",
   arrow: "m9 6 6 6-6 6",
   shield: "m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6",
 };
@@ -63,6 +64,21 @@ export default function App(){
     return ()=>{live=false;clearTimeout(timer)};
   },[token]);
   useEffect(()=>{if(panel)dialog.current?.showModal();else dialog.current?.close()},[panel]);
+  const loaded=!!status;
+  useEffect(()=>{
+    // A native window alone does not guarantee that the WebView loaded and IPC works.
+    if(loaded)void api.windowReady().catch(e=>setError(msg(e)));
+  },[loaded]);
+  async function recheck(){
+    if(busy)return;
+    setAction("detect");setMessage("");
+    try{
+      const detected=await api.detectCodex();
+      setStatus(prev=>prev?{...prev,detected}:prev);
+      if(detected)setSelected(true);
+      else setMessage("未检测到 Codex，安装后请重新检测。");
+    }catch(e){setError(msg(e))}finally{setAction("")}
+  }
   function edit(s:string){
     if(s.trim()!==token){setVerified(undefined);setError("");setMessage("")}
     setKey(s);
@@ -97,7 +113,13 @@ export default function App(){
         {key?<button type="button" aria-label="清空输入" title="清空输入" onClick={()=>edit("")} disabled={busy}><Icon name="close"/></button>:<Icon name="lock"/>}
       </div>
       <div className="hint" aria-live="polite">{token?(verified?"已连接 CPA":error?"验证未通过":"正在验证…"):"仅保存在此 Windows 账户下"}</div>
-      <h2>选择工具</h2>
+      <div className="tools-head">
+        <h2>选择工具</h2>
+        {status?.detected===false&&<>
+          <button type="button" title="打开 OpenAI 官方安装指南" onClick={()=>void api.openGuide().catch(e=>setError(msg(e)))}><Icon name="external"/>安装 Codex</button>
+          <button type="button" title="重新检测 Codex" aria-label="重新检测 Codex" disabled={busy} onClick={recheck}><Icon name="refresh"/></button>
+        </>}
+      </div>
       <label className={"tool"+(selected?" selected":"")}>
         <span className="tool-icon"><Icon name="box"/></span>
         <span><b>Codex</b><small>桌面端 / CLI</small></span>

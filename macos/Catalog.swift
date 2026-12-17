@@ -9,6 +9,19 @@ let unavailable = Failure("暂时无法连接 CPA，请检查网络。", retry: 
 let incompatible = Failure("本机 Codex 无法加载模型目录，请更新 Codex。")
 
 enum Engine {
+  // PATH entries are presence hints only. Never run an arbitrary CLI to detect it.
+  static func hasCLI(in path: String) -> Bool {
+    path.split(separator: ":").contains { entry in
+      guard entry.hasPrefix("/") else { return false }
+      let file = String(entry) + "/codex"
+      var directory: ObjCBool = false
+      return fm.fileExists(atPath: file, isDirectory: &directory) && !directory.boolValue
+        && fm.isExecutableFile(atPath: file)
+    }
+  }
+  static var installed: Bool {
+    binary != nil || hasCLI(in: ProcessInfo.processInfo.environment["PATH"] ?? "")
+  }
   static var binary: URL? {
     let paths = [
       "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",

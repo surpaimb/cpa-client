@@ -3,6 +3,8 @@ mod catalog;
 #[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
+mod detection;
+#[cfg(windows)]
 mod profile;
 #[cfg(windows)]
 mod storage;

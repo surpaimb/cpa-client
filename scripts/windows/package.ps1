@@ -31,6 +31,25 @@ try {
   Copy-Item "src-tauri\icons\icon.ico" $dir
   Copy-Item "$PSScriptRoot\README.txt" $dir
   Copy-Item "$PSScriptRoot\installer.nsi" $dir
+  Copy-Item "$PSScriptRoot\WebView2.nsh" $dir
+  # Embed the signed Evergreen bootstrapper, not a full second browser runtime.
+  $bootstrap = Join-Path $dir "MicrosoftEdgeWebview2Setup.exe"
+  $url = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+  for ($attempt=1; $attempt -le 3; $attempt++) {
+    try {
+      Invoke-WebRequest -Uri $url -OutFile $bootstrap -UseBasicParsing -TimeoutSec 60
+      break
+    } catch {
+      if ($attempt -eq 3) { throw }
+      Start-Sleep -Seconds 3
+    }
+  }
+  $sig = Get-AuthenticodeSignature -FilePath $bootstrap
+  if ($sig.Status -ne 'Valid' -or
+      $sig.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -ne 'Microsoft Corporation') {
+    throw "Invalid Microsoft WebView2 bootstrapper"
+  }
+  Write-Host "Verified WebView2 bootstrapper" (Get-FileHash $bootstrap).Hash
   Set-CpaHeading "$dir\README.txt"
   & $Makensis /V2 /INPUTCHARSET UTF8 "/DCPA_VERSION=$version" "$dir\installer.nsi"
   if($LASTEXITCODE){throw "Packaging failed"}

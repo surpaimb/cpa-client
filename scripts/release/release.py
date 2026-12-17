@@ -63,6 +63,7 @@ def publish(version, paths):
         raise ValueError(f"release must be newer than {latest}")
     # Keep incomplete uploads private. Do not overwrite an existing release.
     notes = ("Windows x64 · macOS 12+（Apple 芯片和 Intel）\n\n"
+             "Windows 缺少 WebView2 时会自动联网补装。两端启动时检测 Codex，支持查看安装指南和重新检测。\n\n"
              "Windows 安装包未签名，macOS 使用临时签名，未经 Apple 公证。\n\n"
              "附件包含 SHA256SUMS.txt。官网校验完成后会同步更新。\n\n" + SITE)
     gh("release", "create", tag, *map(str, paths), "--repo", mirror.REPO,

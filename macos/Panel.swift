@@ -66,7 +66,19 @@ struct Panel: View {
         }
         Text(c.hint)
       }.foregroundColor(c.preview != nil ? teal : .secondary).font(.callout).frame(height: 28)
-      Text("选择工具").font(.headline).padding(.top, 16).padding(.bottom, 9)
+      HStack(spacing: 8) {
+        Text("选择工具").font(.headline)
+        Spacer()
+        if !c.detected {
+          Link(destination: URL(string: "https://developers.openai.com/codex/quickstart/")!) {
+            Label("安装 Codex", systemImage: "arrow.up.right.square").frame(height: 32)
+          }.help("打开 OpenAI 官方安装指南")
+          Button { c.checkCodex() } label: {
+            Image(systemName: "arrow.clockwise").frame(width: 32, height: 32)
+          }.buttonStyle(.plain).help("重新检测 Codex").accessibilityLabel("重新检测 Codex")
+            .disabled(c.busy)
+        }
+      }.frame(height: 34).padding(.top, 6).padding(.bottom, 3)
       Button {
         c.selected.toggle()
       } label: {
@@ -81,7 +93,7 @@ struct Panel: View {
             Text("桌面端 / CLI").font(.caption).foregroundColor(.secondary)
           }
           Spacer()
-          Text(c.detected ? "已检测到" : "可预配置").foregroundColor(.secondary).font(.callout)
+          Text(c.detected ? "已检测到" : "未检测到，可预配置").foregroundColor(.secondary).font(.callout)
           Image(systemName: c.selected ? "checkmark.square.fill" : "square").font(.system(size: 18))
             .foregroundColor(c.selected ? teal : .secondary)
         }.padding(.horizontal, 14).frame(height: 68)
@@ -92,7 +104,7 @@ struct Panel: View {
           )
           .contentShape(Rectangle())
       }.buttonStyle(.plain).disabled(c.busy).help("选择 Codex").accessibilityLabel("Codex")
-        .accessibilityValue(c.selected ? "已选中" : "未选中")
+        .accessibilityValue((c.detected ? "已检测到，" : "未检测到，") + (c.selected ? "已选中" : "未选中"))
       Button {
         models = true
       } label: {

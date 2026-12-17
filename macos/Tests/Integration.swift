@@ -35,6 +35,12 @@ import Foundation
     let scratch = systemPath(fm.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     try privateDir(scratch)
     defer { try? fm.removeItem(at: scratch) }
+    let cli = scratch.appendingPathComponent("codex")
+    try require(!Engine.hasCLI(in: scratch.path), "empty path")
+    try Data().write(to: cli)
+    try require(!Engine.hasCLI(in: scratch.path), "non-executable")
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+    try require(Engine.hasCLI(in: scratch.path), "installed CLI")
     let store = try Store(
       home: scratch.appendingPathComponent("临时 测试"), base: scratch.appendingPathComponent("Support")
     )

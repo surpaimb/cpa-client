@@ -10,16 +10,16 @@
 
 | 平台 | 安装方式 |
 | --- | --- |
-| Windows x64 | 下载 EXE，运行安装程序并按提示完成安装。需要 WebView2。 |
+| Windows x64 | 下载 EXE，运行安装程序。缺少 WebView2 时，安装器会联网自动补装。 |
 | macOS 12+ · Apple 芯片和 Intel | 打开 DMG，将 CPA 拖入「应用程序」，推出磁盘映像后再打开。 |
 
 [发行说明](https://github.com/surpaimb/cpa-client/releases/latest) · [SHA-256 校验值](https://cpa.aishui.ren/downloads/SHA256SUMS.txt)
 
-v0.2.2 的 Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
+Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
 
 ## 首次配置
 
-1. 安装支持命令认证和自定义模型目录的新版 Codex。
+1. CPA 启动时会检测 Codex。未检测到时，点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex 后点击重新检测。也可先勾选 Codex 进行预配置。
 2. 在 CPA 输入专用的 **CPA 客户端 Key**。验证和模型同步会访问固定网关 `https://cpa.aishui.ren/v1`。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
 3. 确认勾选 Codex，点击「一键配置」。配置完成后，完全退出并重启 Codex，**新建会话**。
 4. 默认优先选择 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。

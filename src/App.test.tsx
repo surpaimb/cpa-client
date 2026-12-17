@@ -5,7 +5,7 @@ import * as api from "./api";
 import App from "./App";
 
 const catalog={models:["gpt-6.3-astra","alt"],total:3,model:"gpt-6.3-astra",updated:1,changed:true,pending:false};
-vi.mock("./api",()=>({status:vi.fn(),verify:vi.fn(),apply:vi.fn(),sync:vi.fn(),watch:vi.fn(()=>()=>{}),restore:vi.fn()}));
+vi.mock("./api",()=>({status:vi.fn(),windowReady:vi.fn(async()=>{}),detectCodex:vi.fn(),openGuide:vi.fn(async()=>{}),verify:vi.fn(),apply:vi.fn(),sync:vi.fn(),watch:vi.fn(()=>()=>{}),restore:vi.fn()}));
 beforeEach(()=>{
  vi.clearAllMocks();
  vi.mocked(api.status).mockResolvedValue({configured:false,detected:true,summary:null,warning:null});
@@ -48,4 +48,23 @@ test("the tray retry can recover the UI after a startup lock",async()=>{
  expect(screen.getByText("同步模型")).toBeEnabled();
  expect(screen.getByRole("checkbox")).toBeChecked();
  expect(screen.getByText("2 个可选模型")).toBeVisible();
+});
+
+test("startup shows install guide for missing Codex and supports rechecking without writes",async()=>{
+ vi.mocked(api.status).mockResolvedValueOnce({configured:false,detected:false,summary:null,warning:null});
+ vi.mocked(api.detectCodex).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+ const u=userEvent.setup();render(<App/>);
+ const guide=await screen.findByRole("button",{name:"安装 Codex"});
+ expect(api.windowReady).toHaveBeenCalledTimes(1);
+ expect(screen.getByRole("checkbox")).not.toBeChecked();
+ await u.click(guide);
+ expect(api.openGuide).toHaveBeenCalledTimes(1);
+ const again=screen.getByRole("button",{name:"重新检测 Codex"});
+ await u.click(again);
+ expect(await screen.findByText("未检测到 Codex，安装后请重新检测。")).toBeVisible();
+ await u.click(again);
+ expect(await screen.findByText("已检测到")).toBeVisible();
+ expect(screen.getByRole("checkbox")).toBeChecked();
+ expect(screen.queryByText("安装 Codex")).toBeNull();
+ expect(api.apply).not.toHaveBeenCalled();
 });

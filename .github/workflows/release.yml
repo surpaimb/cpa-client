@@ -9,6 +9,7 @@ on:
       - 'scripts/release/**'
       - 'scripts/windows/**'
       - 'script/build_and_run.sh'
+      - 'script/smoke_macos.sh'
   workflow_dispatch:
     inputs:
       version:
@@ -65,6 +66,8 @@ jobs:
           rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm install --global (Get-Content package.json -Raw | ConvertFrom-Json).packageManager
+      - name: Test WebView2 missing, installed and failure paths
+        run: .\scripts\windows\test-runtime.ps1 -Makensis "C:\Program Files (x86)\NSIS\makensis.exe"
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec vitest run src --pool=threads --maxWorkers=1 --no-isolate
@@ -75,6 +78,9 @@ jobs:
           .\scripts\windows\package.ps1 -Makensis "C:\Program Files (x86)\NSIS\makensis.exe"
           $setup = Get-Item "target\windows-package\CPA-$env:CPA_VERSION-windows-x64-setup.exe"
           if ($setup.VersionInfo.ProductVersion -ne $env:CPA_VERSION) { throw "Unexpected NSIS version" }
+      - name: Install EXE and wait for WebView and React initialization
+        timeout-minutes: 10
+        run: .\scripts\windows\smoke.ps1 -Installer "target\windows-package\CPA-$env:CPA_VERSION-windows-x64-setup.exe" -Version $env:CPA_VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-windows
@@ -99,6 +105,9 @@ jobs:
           test "$(plutil -extract CFBundleShortVersionString raw build/CPA.app/Contents/Info.plist)" = "$CPA_VERSION"
           codesign --verify --strict --deep --all-architectures build/CPA.app
           hdiutil verify -quiet "build/CPA-$CPA_VERSION-macos-universal.dmg"
+      - name: Install from DMG and verify the app window
+        timeout-minutes: 5
+        run: ./script/smoke_macos.sh "build/CPA-$CPA_VERSION-macos-universal.dmg"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer-macos
