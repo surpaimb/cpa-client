@@ -17,9 +17,24 @@ use windows_sys::Win32::{
     System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
 };
 use zeroize::Zeroizing;
+// A hosted runner may not expose the app's HWND through Process.MainWindowTitle.
+// The installed app reports only fixed milestones on the test process's stdout.
+fn launch_test() -> bool {
+    std::env::args().nth(1).as_deref() == Some("--test-launch") && pipe(STD_OUTPUT_HANDLE)
+}
+
 #[tauri::command]
-fn window_ready(window: tauri::WebviewWindow) -> R<()> {
-    window.set_title("CPA").map_err(|_| "无法更新窗口".into())
+fn window_ready(window: tauri::WebviewWindow) {
+    if launch_test() {
+        println!("CPA_REACT_READY");
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            if window.is_visible().unwrap_or(false) {
+                println!("CPA_WINDOW_VISIBLE");
+            }
+            let _ = window.close();
+        });
+    }
 }
 
 #[tauri::command]
@@ -48,7 +63,11 @@ fn open_codex_guide() -> R<()> {
 
 #[tauri::command]
 fn status() -> R<Status> {
-    profile::info()
+    let state = profile::info();
+    if launch_test() && state.is_ok() {
+        println!("CPA_STATUS_READY");
+    }
+    state
 }
 #[tauri::command]
 async fn verify(key: SecretString) -> R<Summary> {
@@ -185,7 +204,7 @@ fn retry_only_transient_failures() {
 
 pub fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if !args.is_empty() {
+    if !args.is_empty() && !(args.len() == 1 && launch_test()) {
         if let Err(e) = cli(&args) {
             eprintln!("{e}");
             std::process::exit(1)
@@ -194,6 +213,9 @@ pub fn run() {
     }
     tauri::Builder::default()
         .setup(|app| {
+            if launch_test() {
+                println!("CPA_NATIVE_READY");
+            }
             let open = MenuItem::with_id(app, "open", "打开 CPA", true, None::<&str>)?;
             let sync = MenuItem::with_id(app, "sync", "同步模型", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "退出 CPA", true, None::<&str>)?;
