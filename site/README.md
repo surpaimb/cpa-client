@@ -23,6 +23,6 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 ## 发布新版
 
-按[发布约定](sync/)在 GitHub 发布正式版并上传两个安装包。服务器校验通过后会在 `releases/` 下生成版本目录并切换 `current` 链接。首页和 `/downloads/` 优先读取 `releases/current/index.html`，首次同步前使用静态预览页。旧版的带版本号下载链接保持可用。
+按[发布约定](sync/)推送版本标签，GitHub Actions 会构建并发布两个安装包。服务器校验通过后会在 `releases/` 下生成版本目录并切换 `current` 链接。首页和 `/downloads/` 优先读取 `releases/current/index.html`，首次同步前使用静态预览页。旧版的带版本号下载链接保持可用。
 
 发布安装包无需修改 HTML 或 Nginx。页面布局、系统要求、签名提示等文本有变动时，仍需单独更新页面模板和静态资源。

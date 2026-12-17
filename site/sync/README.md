@@ -2,9 +2,31 @@
 
 ## 发布新版
 
-1. 在 [surpaimb/cpa-client 的 Releases](https://github.com/surpaimb/cpa-client/releases) 创建正式版，使用 `v主版本.次版本.修订号` 标签。版本号应高于当前官网版本。
-2. 上传已经打包好的 Windows x64 和 macOS 通用版安装包。建议先在草稿里放齐文件，再发布为 **Latest**。
-3. 等待服务器完成同步。在[官网](https://cpa.aishui.ren)检查页脚版本和两个下载链接。
+在准备发布的提交上推送一个更高的正式版本标签。以下命令以 `v0.2.3` 为例，会直接在远端创建标签并触发正式发布。
+
+```sh
+git push origin HEAD:refs/tags/v0.2.3
+```
+
+标签格式为 `v主版本.次版本.修订号`，每一段都是 0 到 65535 之间的十进制整数，不带多余前导零。发布提交需包含[工作流](../../.github/workflows/release.yml)。不必手改版本号、手动创建 Release 或上传安装包。
+
+在 [GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 查看进度。
+
+1. 构建机根据标签更新临时副本的版本。Windows 运行前端和 Rust 测试，构建 x64 NSIS 安装包。macOS 构建双架构应用，检查签名和磁盘映像。
+2. 两端都成功后，工作流汇总文件并生成 SHA-256 校验清单。发布任务检查标签仍指向构建的提交，向草稿上传附件，核对 GitHub 摘要，通过后发布为 Latest。
+3. 官网定时拉取并校验附件。工作流最多检查 50 次，间隔约 30 秒，确认首页版本、下载链接、校验清单和两个公网安装包的摘要。
+
+只有正式标签推送会发布。使用 **Run workflow** 可以指定不带 `v` 的版本号试打包。修改主分支的工作流或相关构建脚本也会试打包。试打包的产物在对应运行的 Artifacts 中保留 7 天，不会更新官网。
+
+Windows 当前未签名，macOS 使用临时签名，未做 Apple 公证。工作流不需要 CPA 客户端 Key、服务器 SSH 密钥或个人令牌。仅发布任务使用 GitHub 自动提供的仓库写权限。
+
+### 异常处理
+
+- 构建失败时，先查看失败任务的日志。网络等临时问题可以重跑。依赖变化引起的声明校验失败需先复核并更新 Windows 第三方声明和摘要。
+- 如果发布中断留下草稿，核对草稿和附件后再处理，工作流不会覆盖已发布的版本。需要修改代码时使用新版本标签。
+- 若仅 `verify-site` 失败，Release 已经发布。先检查下方同步日志和官网版本，必要时只重跑官网验证。
+
+## 同步约定
 
 以 `v0.2.3` 为例，附件名区分大小写。文件名中的版本号不带 `v`。
 
@@ -12,7 +34,7 @@
 | --- | --- |
 | `CPA-0.2.3-windows-x64-setup.exe` | 必需，Windows x64 安装包 |
 | `CPA-0.2.3-macos-universal.dmg` | 必需，macOS 通用安装包 |
-| `SHA256SUMS.txt` | 可选。提供时需包含两个安装包的 SHA-256 值，格式与 `shasum -a 256` 一致。 |
+| `SHA256SUMS.txt` | 工作流自动生成。手动补发时可选，提供时需包含两个安装包的 SHA-256 值，格式与 `shasum -a 256` 一致。 |
 
 同步程序从 [GitHub 最新正式版接口](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) 读取公开元数据，校验[附件摘要](https://docs.github.com/en/rest/releases/assets)、大小和文件格式。官网会生成两个文件的校验清单。程序不编译或运行安装包，不执行 Release 中的脚本，不需要 GitHub 令牌或 SSH 密钥。
 

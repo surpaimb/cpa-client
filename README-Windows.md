@@ -1,4 +1,6 @@
-# Windows 0.2.2 构建与验证
+# Windows 构建与验证
+
+正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
 客户端面向 Windows x64，运行需要 WebView2。构建使用 Node.js 22、pnpm 11.25.0、Rust GNU、WinLibs MinGW 和 NSIS 3。请从仓库根目录在 PowerShell 中执行。包名保留原工作区名称，以便复用锁文件。
 

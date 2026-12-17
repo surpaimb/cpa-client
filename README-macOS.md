@@ -1,4 +1,6 @@
-# CPA 0.2.2 for macOS
+# CPA for macOS
+
+正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
 该客户端沿用 CPA Windows 0.2.2 的 Codex 接入流程，使用 SwiftUI、AppKit、CryptoKit 和 toml++ 原生实现。构建目标为 macOS 12 及以上的 Apple 芯片和 Intel Mac，实际可用范围还取决于所安装的 Codex。
 
