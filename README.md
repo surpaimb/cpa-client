@@ -4,10 +4,14 @@
 
 ## 下载 v0.2.2
 
-| 平台 | 安装包 | 安装方式 |
-| --- | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/surpaimb/cpa-client/releases/download/v0.2.2/CPA-0.2.2-windows-x64-setup.exe) | 运行安装程序，按提示完成安装。需要 WebView2。 |
-| macOS 12+ · Apple 芯片和 Intel | [下载 DMG](https://github.com/surpaimb/cpa-client/releases/download/v0.2.2/CPA-0.2.2-macos-universal.dmg) | 将 CPA 拖入「应用程序」，推出磁盘映像后再打开。 |
+**[下载 CPA 客户端](https://cpa.aishui.ren)**
+
+下载页会自动识别 Windows 和 macOS，标出当前系统。也可以手动选择另一个平台的安装包。
+
+| 平台 | 安装方式 |
+| --- | --- |
+| Windows x64 | 下载 EXE，运行安装程序并按提示完成安装。需要 WebView2。 |
+| macOS 12+ · Apple 芯片和 Intel | 打开 DMG，将 CPA 拖入「应用程序」，推出磁盘映像后再打开。 |
 
 [发行说明](https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2) · [SHA-256 校验值](docs/releases/v0.2.2-SHA256SUMS.txt)
 
@@ -38,6 +42,7 @@ Windows 安装包未签名。macOS 应用使用本地临时签名，未经 Apple
 
 - [Windows 构建与测试](README-Windows.md) · Tauri 2、Rust 和 React，入口在 `src-tauri/` 和 `src/`。
 - [macOS 构建与测试](README-macOS.md) · SwiftUI、AppKit 和 C++，入口在 `macos/`。
+- [下载页源码与本地预览](site/) · 静态页面位于 `site/downloads/`，无需构建。
 - [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE)
 
 本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。当前版本仅为 Codex 提供接入配置，使用固定的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。

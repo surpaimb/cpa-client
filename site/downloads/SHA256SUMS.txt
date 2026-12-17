@@ -1,0 +1,2 @@
+0d941b2f9fb5bf9063c4ef4d5d959bd8ffa5be969c49d3274a402d02ba25a420  CPA-0.2.2-macos-universal.dmg
+f202958db109e3b67bf559aaed66752f20281aff2eb519e4cad06d9bf612c94c  CPA-0.2.2-windows-x64-setup.exe
