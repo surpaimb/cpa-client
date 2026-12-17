@@ -104,6 +104,13 @@ enum Updates {
     guard renamex_np(src.path, dst.path, UInt32(RENAME_SWAP)) == 0 else { throw installFailure }
   }
 
+  static func replacementDirectory(for target: URL) throws -> URL {
+    // Foundation can return /var/folders/... via Apple's /var symlink. Keep
+    // O_NOFOLLOW_ANY for the staging tree and expand only known system aliases.
+    let folder = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                            appropriateFor: target, create: true)
+    return systemPath(folder)
+  }
   static func install(_ release: Release) async throws {
     guard try release.authenticated(after: current) else { throw badUpdate }
     let target = Bundle.main.bundleURL
@@ -114,8 +121,7 @@ enum Updates {
     }
     let data = try await fetch("CPA-\(release.version)-macos-universal.dmg", limit: 64 * 1024 * 1024)
     try release.verify(data)
-    let temp = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                          appropriateFor: target, create: true)
+    let temp = try replacementDirectory(for: target)
     var removeTemp = true
     defer { if removeTemp { try? fm.removeItem(at: temp) } }
     let image = temp.appendingPathComponent("update.dmg")

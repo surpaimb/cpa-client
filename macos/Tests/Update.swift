@@ -19,7 +19,9 @@ import AppKit
     try fm.createDirectory(at: target, withIntermediateDirectories: true)
     try Data().write(to: marker)
     let dmg = URL(fileURLWithPath: "build/CPA-\(version)-macos-universal.dmg")
-    let stage = try Updates.stage(dmg, in: base, version: version)
+    let temp = try Updates.replacementDirectory(for: target)
+    defer { try? fm.removeItem(at: temp) }
+    let stage = try Updates.stage(dmg, in: temp, version: version)
     try Updates.swap(stage, target)
     try Updates.swap(stage, target)
     guard fm.fileExists(atPath: marker.path) else { throw ioIssue }
