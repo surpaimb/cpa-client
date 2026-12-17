@@ -1,0 +1,229 @@
+use crate::{
+    profile::{self, Status, Summary},
+    storage::{Paths, R},
+};
+use employee_config_core::SecretString;
+use std::{
+    io::{self, Read, Write},
+    time::Duration,
+};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager,
+};
+use windows_sys::Win32::{
+    Storage::FileSystem::{GetFileType, FILE_TYPE_PIPE},
+    System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+};
+use zeroize::Zeroizing;
+#[tauri::command]
+fn status() -> R<Status> {
+    profile::info()
+}
+#[tauri::command]
+async fn verify(key: SecretString) -> R<Summary> {
+    profile::verify(key).await
+}
+#[tauri::command]
+async fn apply(key: SecretString) -> R<Summary> {
+    profile::update(Some(key)).await
+}
+#[tauri::command]
+async fn sync_models() -> R<Summary> {
+    profile::update(None).await
+}
+#[tauri::command]
+fn restore() -> R<()> {
+    profile::restore_at(&Paths::current()?)
+}
+
+fn pipe(std_handle: u32) -> bool {
+    unsafe { GetFileType(GetStdHandle(std_handle)) == FILE_TYPE_PIPE }
+}
+fn stdout_json<T: serde::Serialize>(x: &T) -> R<()> {
+    serde_json::to_writer(io::stdout().lock(), x).map_err(|_| "无法写入状态".into())
+}
+fn cli(args: &[String]) -> R<()> {
+    match args {
+        [flag, id] if flag == "--codex-auth" && pipe(STD_OUTPUT_HANDLE) => {
+            let key = profile::auth(id)?;
+            // This is the Codex command-auth protocol, never a CLI display option.
+            io::stdout()
+                .lock()
+                .write_all(key.expose_secret().as_bytes())
+                .map_err(|_| "凭据传递失败".into())
+        }
+        [flag] if flag == "--status" => stdout_json(&status()?),
+        [flag] if flag == "--restore" => {
+            restore()?;
+            stdout_json(&status()?)
+        }
+        [flag] if flag == "--sync" || flag == "--apply-stdin" && pipe(STD_INPUT_HANDLE) => {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|_| "运行时未就绪")?;
+            let key = if flag == "--apply-stdin" {
+                let mut data = Zeroizing::new(String::new());
+                io::stdin()
+                    .take(2050)
+                    .read_to_string(&mut data)
+                    .map_err(|_| "读取失败")?;
+                if data.len() > 2048 {
+                    return Err("Key 过长".into());
+                }
+                Some(SecretString::new(data.trim()))
+            } else {
+                None
+            };
+            stdout_json(&rt.block_on(profile::update(key))?)
+        }
+        _ => Err("参数无效".into()),
+    }
+}
+fn show(handle: &tauri::AppHandle) {
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+const RETRIES: [u64; 2] = [8, 30];
+
+fn retry_in(reason: &str, attempt: usize) -> Option<u64> {
+    use crate::{
+        catalog::{NET, TEMPORARY},
+        storage::{BUSY, IO},
+    };
+    match reason {
+        BUSY | IO | NET | TEMPORARY => RETRIES.get(attempt).copied(),
+        _ => None,
+    }
+}
+
+async fn refresh_once() -> R<Option<Summary>> {
+    let state = status()?;
+    if let Some(warning) = state.warning {
+        return Err(warning);
+    }
+    if !state.configured {
+        return Ok(None);
+    }
+    sync_models().await.map(Some)
+}
+
+async fn background(handle: &tauri::AppHandle) {
+    // Avoid overlapping refreshes when the user clicks the tray during a retry.
+    static ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    if ACTIVE.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    for attempt in 0..=RETRIES.len() {
+        match refresh_once().await {
+            Ok(Some(data)) => {
+                let _ = handle.emit("cpa-synced", data);
+                break;
+            }
+            Ok(None) => {
+                let _ = handle.emit("cpa-idle", ());
+                break;
+            }
+            Err(reason) => {
+                if let Some(delay) = retry_in(&reason, attempt) {
+                    let _ = handle.emit("cpa-paused", format!("{reason}。{delay} 秒后自动重试。"));
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                } else {
+                    let _ = handle.emit("cpa-paused", reason);
+                    break;
+                }
+            }
+        }
+    }
+    ACTIVE.store(false, Ordering::Release);
+}
+
+#[cfg(test)]
+#[test]
+fn retry_only_transient_failures() {
+    assert_eq!(retry_in(crate::storage::BUSY, 0), Some(8));
+    assert_eq!(retry_in(crate::catalog::NET, 1), Some(30));
+    assert_eq!(retry_in(crate::catalog::TEMPORARY, 2), None);
+    assert_eq!(retry_in("Key 无效或已停用", 0), None);
+    assert_eq!(retry_in("外部修改", 0), None);
+}
+
+pub fn run() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        if let Err(e) = cli(&args) {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }
+        return;
+    }
+    tauri::Builder::default()
+        .setup(|app| {
+            let open = MenuItem::with_id(app, "open", "打开 CPA", true, None::<&str>)?;
+            let sync = MenuItem::with_id(app, "sync", "同步模型", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "退出 CPA", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &sync, &quit])?;
+            let _tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .tooltip("CPA · Codex 模型同步")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => show(app),
+                    "quit" => app.exit(0),
+                    "sync" => {
+                        show(app);
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            background(&app).await;
+                        });
+                    }
+                    _ => (),
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if matches!(
+                        event,
+                        TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        }
+                    ) {
+                        show(tray.app_handle())
+                    }
+                })
+                .build(app)?;
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                loop {
+                    background(&handle).await;
+                    tokio::time::sleep(Duration::from_secs(1800)).await;
+                }
+            });
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if status().is_ok_and(|s| s.configured) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            status,
+            verify,
+            apply,
+            sync_models,
+            restore
+        ])
+        .run(tauri::generate_context!())
+        .expect("CPA 启动失败");
+}

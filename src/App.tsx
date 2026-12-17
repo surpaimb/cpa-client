@@ -1,0 +1,129 @@
+import { useEffect, useState, useRef } from "react";
+import * as api from "./api";
+import type { Status, Summary } from "./types";
+import "./styles.css";
+
+const shapes = {
+  refresh: "M20 11a8 8 0 1 0-1.5 5M20 4v7h-7",
+  history: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2",
+  key: "M14 13a5 5 0 1 0-3-3l-8 8v3h4v-3h3l4-5Zm3-6h.1",
+  check: "m5 12 5 5 9-10",
+  box: "m7 8 4 4-4 4m6 0h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2",
+  close: "M6 6l12 12M18 6 6 18",
+  lock: "M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3",
+  arrow: "m9 6 6 6-6 6",
+  shield: "m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6",
+};
+function Icon({name}:{name:keyof typeof shapes}){
+  return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={shapes[name]}/></svg>
+}
+const msg = (e: unknown) => typeof e==="string" ? e : "无法完成操作，请重试";
+const time = (secs:number)=>new Date(secs*1000).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false});
+const notice=(s:Summary)=>s.pending?"部分模型暂时不可用，将在下次同步确认。":s.changed?"配置已更新，请完全退出并重启 Codex，打开新会话。":"模型目录已是最新。";
+
+export default function App(){
+  const [status,setStatus]=useState<Status>();
+  const [key,setKey]=useState("");
+  const [selected,setSelected]=useState(false);
+  const [verified,setVerified]=useState<Summary>();
+  const [action,setAction]=useState("");
+  const [message,setMessage]=useState("");
+  const [error,setError]=useState("");
+  const [panel,setPanel]=useState<"models"|"restore"|null>(null);
+  const dialog=useRef<HTMLDialogElement>(null);
+  const configured=!!status?.configured;
+  const busy=!!action;
+  const token=key.trim();
+  const info=token ? verified : status?.summary;
+
+  useEffect(()=>{
+    let live=true;
+    let initialized=false;
+    const initialize=()=>{
+      if(initialized)return;
+      api.status().then(s=>{
+        if(!live||initialized)return;
+        initialized=true;
+        setStatus(s);setSelected(s.detected||s.configured);setError(s.warning??"");
+      }).catch(e=>{if(live&&!initialized)setError(msg(e))});
+    };
+    initialize();
+    const stop=api.watch(s=>{
+      if(!live)return;
+      if(!initialized){initialized=true;setSelected(true)}
+      setStatus(prev=>({detected:prev?.detected??true,configured:true,summary:s,warning:null}));
+      setMessage(notice(s));setError("");
+    },e=>{if(live)setError(e)},initialize);
+    return ()=>{live=false;stop()};
+  },[]);
+  useEffect(()=>{
+    if(!token)return;
+    let live=true;
+    const timer=setTimeout(()=>api.verify(token).then(s=>{if(live)setVerified(s)}).catch(e=>{if(live)setError(msg(e))}),450);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[token]);
+  useEffect(()=>{if(panel)dialog.current?.showModal();else dialog.current?.close()},[panel]);
+  function edit(s:string){
+    if(s.trim()!==token){setVerified(undefined);setError("");setMessage("")}
+    setKey(s);
+  }
+  async function run(kind:"apply"|"sync"|"restore"){
+    if(busy || !status)return;
+    setPanel(null);setAction(kind);setError("");setMessage("");
+    try{
+      if(kind==="restore"){
+        await api.restore();
+        setStatus({...status,configured:false,summary:null,warning:null});edit("");
+        setMessage("已恢复原配置，请重新启动 Codex。");
+      }else{
+        const s=kind==="apply"?await api.apply(token):await api.sync();
+        setStatus({...status,configured:true,summary:s,warning:null});edit("");setMessage(notice(s));
+      }
+    }catch(e){setError(msg(e))}finally{setAction("")}
+  }
+  const ready=!!token&&!!verified&&selected&&!!status;
+  const current=configured&&!token;
+  return <main>
+    <header>
+      <div className="mark" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" stroke="white" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round"><path d="m25 9-9-5L5 10v12l11 6 9-5"/><path d="m24 15-8-4-5 3v5l5 3 8-4" opacity=".65"/></svg></div>
+      <div><strong>CPA</strong><small>Windows 客户端</small></div>
+      <span className={"badge"+(current&&!error?" good":"")}><i/>{current?(error?"需检查":"已配置"):"未应用"}</span>
+    </header>
+    <form onSubmit={e=>{e.preventDefault();if(ready)void run("apply")}}>
+      <label htmlFor="api-key">API Key</label>
+      <div className="input"><Icon name="key"/>
+        <input id="api-key" type="password" maxLength={2048} autoComplete="off" spellCheck={false}
+          value={key} onChange={e=>edit(e.target.value)} placeholder={configured?"已加密保存，粘贴新 Key 可更换":"粘贴您的 CPA Key"} disabled={busy}/>
+        {key?<button type="button" aria-label="清空输入" title="清空输入" onClick={()=>edit("")} disabled={busy}><Icon name="close"/></button>:<Icon name="lock"/>}
+      </div>
+      <div className="hint" aria-live="polite">{token?(verified?"已连接 CPA":error?"验证未通过":"正在验证…"):"仅保存在此 Windows 账户下"}</div>
+      <h2>选择工具</h2>
+      <label className={"tool"+(selected?" selected":"")}>
+        <span className="tool-icon"><Icon name="box"/></span>
+        <span><b>Codex</b><small>桌面端 / CLI</small></span>
+        <em>{status?(status.detected?"已检测到":"未检测到，可预配置"):"检测中"}</em>
+        <input type="checkbox" checked={selected} disabled={busy} onChange={e=>setSelected(e.target.checked)} aria-label="Codex"/>
+      </label>
+      <button type="button" className="catalog" disabled={!info} onClick={()=>setPanel("models")}>
+        <span>{info?info.model:"默认模型"}</span><span>{info?info.models.length+" 个可选模型":"自动匹配"}<Icon name="arrow"/></span>
+      </button>
+      {current?<button className="primary" type="button" disabled={busy||!selected} onClick={()=>run("sync")}><Icon name="refresh"/>{action==="sync"?"正在同步…":"同步模型"}</button>:
+        <button className="primary" type="submit" disabled={!ready||busy}><Icon name="check"/>{action==="apply"?"正在配置…":configured?"更换 Key 并配置":"一键配置"}</button>}
+    </form>
+    <div role="status" className={error?"message error":"message"}>{error||message||(configured?"关闭窗口后留在托盘，每 30 分钟同步一次。":"配置前自动备份，可随时恢复。")}</div>
+    <footer>
+      <span><Icon name="shield"/>{status?.summary?"上次同步 "+time(status.summary.updated):"cpa.aishui.ren"}</span>
+      <button disabled={!configured||busy} onClick={()=>setPanel("restore")}><Icon name="history"/>恢复原配置</button>
+    </footer>
+    <dialog ref={dialog} onCancel={()=>setPanel(null)} aria-label={panel==="models"?"模型目录":"恢复配置确认"}>
+      <div className="dialog-head"><b>{panel==="models"?"Codex 模型":"恢复原配置？"}</b><button title="关闭" aria-label="关闭" onClick={()=>setPanel(null)}><Icon name="close"/></button></div>
+      {panel==="models"?<>
+        <small>共同步 {info?.total} 条记录，以下模型可在 Codex 中选择。</small>
+        <ul>{info?.models.map(id=><li key={id}>{id}{id===info.model&&<em>默认</em>}</li>)}</ul>
+      </>:<>
+        <p>还原接入 CPA 前的 Codex 配置，并移除此客户端保存的 Key 和模型目录。其他设置会保留。</p>
+        <div className="choices"><button onClick={()=>setPanel(null)}>取消</button><button className="confirm" onClick={()=>run("restore")}>确认恢复</button></div>
+      </>}
+    </dialog>
+  </main>
+}

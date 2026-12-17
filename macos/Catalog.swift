@@ -1,0 +1,184 @@
+import Darwin
+import Foundation
+
+let baseURL = "https://cpa.aishui.ren/v1"
+let preferred = "gpt-6.3-astra"
+typealias Object = [String: Any]
+let badCatalog = Failure("模型目录无效，已保留原配置。")
+let unavailable = Failure("暂时无法连接 CPA，请检查网络。", retry: true)
+let incompatible = Failure("本机 Codex 无法加载模型目录，请更新 Codex。")
+
+enum Engine {
+  static var binary: URL? {
+    let paths = [
+      "ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+      "Codex.app/Contents/Resources/codex",
+      "Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+    ]
+    for dir in ["/Applications", fm.homeDirectoryForCurrentUser.path + "/Applications"] {
+      for p in paths where fm.isExecutableFile(atPath: dir + "/" + p) {
+        return URL(fileURLWithPath: dir + "/" + p)
+      }
+    }
+    for p in ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+    where fm.isExecutableFile(atPath: p) { return URL(fileURLWithPath: p) }
+    return nil
+  }
+  // No inherited credentials, projects, cache or live settings during probes.
+  static func run(_ exe: URL, catalog: Data? = nil) throws -> (Int32, String) {
+    let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(
+      at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    defer { try? fm.removeItem(at: dir) }
+    if let catalog {
+      let url = dir.appendingPathComponent("models.json")
+      try catalog.write(to: url)
+      let cfg = """
+        model_catalog_json = \(try quoted(url.path))
+        model_provider = "cpa_aishui"
+        [model_providers.cpa_aishui]
+        name = "CPA"
+        wire_api = "responses"
+        base_url = "http://127.0.0.1:1/v1"
+        """
+      try Data(cfg.utf8).write(to: dir.appendingPathComponent("config.toml"))
+    }
+    let temp = dir.appendingPathComponent("result")
+    try Data().write(to: temp)
+    let output = try FileHandle(forUpdating: temp)
+    defer { try? output.close() }
+    let process = Process()
+    process.executableURL = exe
+    process.arguments = catalog == nil ? ["--version"] : ["debug", "models"]
+    process.currentDirectoryURL = dir
+    process.environment = [
+      "HOME": dir.path, "CODEX_HOME": dir.path, "TMPDIR": dir.path,
+      "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+    ]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = catalog == nil ? output : FileHandle.nullDevice
+    process.standardError = catalog == nil ? FileHandle.nullDevice : output
+    let done = DispatchSemaphore(value: 0)
+    process.terminationHandler = { _ in done.signal() }
+    try process.run()
+    if done.wait(timeout: .now() + 20) == .timedOut {
+      if process.isRunning { process.terminate() }
+      if done.wait(timeout: .now() + 1) == .timedOut && process.isRunning {
+        _ = kill(process.processIdentifier, SIGKILL)
+      }
+      throw Failure("Codex 兼容性检查超时。", retry: true)
+    }
+    try output.seek(toOffset: 0)
+    return (
+      process.terminationStatus,
+      String(decoding: try output.read(upToCount: 16384) ?? Data(), as: UTF8.self)
+    )
+  }
+  static func version() -> String {
+    guard let exe = binary, let result = try? run(exe), result.0 == 0 else { return "" }
+    let parts = result.1.split(whereSeparator: { $0.isWhitespace })
+    guard parts.count == 2, parts[0] == "codex-cli", parts[1].count < 64,
+      parts[1].allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-+".contains($0)) })
+    else { return "" }
+    return String(parts[1])
+  }
+}
+
+struct Catalog {
+  var models: [Object]
+  var visible: [String]
+  var best: String { visible.contains(preferred) ? preferred : visible[0] }
+  var data: Data {
+    get throws {
+      try JSONSerialization.data(
+        withJSONObject: ["models": models], options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+  }
+  init(_ response: Object, allowed: Set<String>) throws {
+    guard let rows = response["models"] as? [Object], (1...4096).contains(rows.count) else {
+      throw badCatalog
+    }
+    var ids = Set<String>()
+    models = []
+    visible = []
+    for item in rows {
+      guard let id = item["slug"] as? String, !id.isEmpty, id.count <= 200,
+        id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-._:/@+()".contains($0)) })
+      else { throw badCatalog }
+      if !allowed.contains(id) { continue }
+      guard ids.insert(id).inserted, item["display_name"] is String,
+        let visibility = item["visibility"] as? String,
+        let supported = item["supported_in_api"] as? Bool, item["priority"] is NSNumber,
+        item["base_instructions"] is String, item["supported_reasoning_levels"] is [Any]
+      else { throw badCatalog }
+      models.append(item)
+      if supported && visibility == "list" { visible.append(id) }
+    }
+    if visible.isEmpty { throw Failure("当前 Key 暂无可用 Codex 模型。") }
+  }
+  mutating func check(_ probe: (Data) throws -> (Int32, String)) throws {
+    let (status, detail) = try probe(data)
+    if status == 0 { return }
+    guard detail.contains("model_catalog_json"), detail.contains("unknown variant `audio`"),
+      detail.contains("expected `text` or `image`")
+    else { throw incompatible }
+    var adjusted = self
+    for i in models.indices {
+      if let list = models[i]["input_modalities"] as? [String], list.contains("audio") {
+        let filtered = list.filter { $0 != "audio" }
+        guard !filtered.isEmpty else { throw incompatible }
+        adjusted.models[i]["input_modalities"] = filtered
+      }
+    }
+    guard try adjusted.data != data, try probe(adjusted.data).0 == 0 else { throw incompatible }
+    self = adjusted
+  }
+}
+final class Network: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+  static func fetch(_ key: String, checkEngine: Bool) async throws -> Catalog {
+    guard (1...2048).contains(key.utf8.count), key.utf8.allSatisfy({ (33...126).contains($0) })
+    else { throw Failure("请检查 API Key 格式。") }
+    let config = URLSessionConfiguration.ephemeral
+    config.httpShouldSetCookies = false
+    config.urlCache = nil
+    config.urlCredentialStorage = nil
+    config.timeoutIntervalForRequest = 20
+    config.timeoutIntervalForResource = 30
+    let session = URLSession(configuration: config, delegate: Network(), delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    func get(_ url: URL) async throws -> Object {
+      var r = URLRequest(url: url)
+      r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+      do {
+        let (data, response) = try await session.data(for: r)
+        switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+        case 200: break
+        case 401: throw Failure("Key 无效或已停用。")
+        case 403: throw Failure("当前 Key 无访问权限。")
+        case 429: throw Failure("请求过于频繁，请稍后再试。")
+        default: throw unavailable
+        }
+        guard data.count <= 16 * 1024 * 1024,
+          let object = try? JSONSerialization.jsonObject(with: data) as? Object
+        else { throw badCatalog }
+        return object
+      } catch let e as Failure { throw e } catch { throw unavailable }
+    }
+    var source = URLComponents(string: baseURL + "/models")!
+    let plain = try await get(source.url!)
+    guard let rows = plain["data"] as? [Object] else { throw badCatalog }
+    let ids = Set(rows.compactMap { $0["id"] as? String })
+    guard !ids.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
+    source.queryItems = [URLQueryItem(name: "client_version", value: Engine.version())]
+    var catalog = try Catalog(try await get(source.url!), allowed: ids)
+    if checkEngine, let exe = Engine.binary {
+      try catalog.check { try Engine.run(exe, catalog: $0) }
+    }
+    return catalog
+  }
+}

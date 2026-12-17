@@ -1,0 +1,38 @@
+[package]
+name = "cpa-cloud-employee-config"
+version = "0.2.2"
+description = "Native employee configuration client for CPA Cloud"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "cpa_cloud_employee_config"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+dirs.workspace = true
+employee-config-core = { path = "../crates/employee-config-core" }
+serde.workspace = true
+tauri = { workspace = true, features = ["tray-icon"] }
+serde_json.workspace = true
+toml_edit.workspace = true
+sha2.workspace = true
+hex.workspace = true
+reqwest.workspace = true
+zeroize.workspace = true
+tokio = { version = "=1.48.0", features = ["rt-multi-thread", "time"] }
+tempfile = "=3.23.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem",
+  "Win32_System_Console", "Win32_System_Memory", "Win32_System_Threading",
+] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

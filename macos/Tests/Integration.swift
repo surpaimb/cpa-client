@@ -1,0 +1,125 @@
+import Darwin
+import Foundation
+
+#if !CPA_TESTING
+  #error("Use the test build only.")
+#endif
+@main enum Tests {
+  static func expectFailure(_ body: () throws -> Void) throws {
+    do { try body() } catch { return }
+    throw Failure("Expected operation to be rejected")
+  }
+  static func require(_ ok: Bool, _ reason: String) throws {
+    if !ok { throw Failure(reason) }
+  }
+  static func main() async {
+    do {
+      try run()
+      print("All checks passed")
+    } catch {
+      print("FAIL:", error.localizedDescription)
+      exit(1)
+    }
+  }
+  static func run() throws {
+    let sample = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+    let source = try JSONSerialization.jsonObject(with: sample) as! Object
+    let ids = (source["models"] as! [Object]).compactMap { $0["slug"] as? String }
+    var catalog = try Catalog(source, allowed: Set(ids))
+    try require(catalog.best == preferred && catalog.visible.count > 1, "preferred")
+    guard let codex = Engine.binary else { throw Failure("Missing Codex") }
+    try catalog.check { try Engine.run(codex, catalog: $0) }
+    print(
+      "Codex", Engine.version(), catalog.visible.count, "visible", catalog.models.count,
+      "total; catalog probe OK")
+    let scratch = systemPath(fm.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    try privateDir(scratch)
+    defer { try? fm.removeItem(at: scratch) }
+    let store = try Store(
+      home: scratch.appendingPathComponent("临时 测试"), base: scratch.appendingPathComponent("Support")
+    )
+    let fake = UUID().uuidString
+    let exe = URL(fileURLWithPath: "/Applications/CPA.app/Contents/MacOS/CPA")
+    let config = store.file(.config)
+    func save(_ cat: Catalog, _ initial: Bool = false) throws -> ResultInfo {
+      try store.locked { try store.apply(cat, key: initial ? fake : nil, exe: exe) }
+    }
+    try privateDir(store.home)
+    let auth = store.home.appendingPathComponent("auth.json")
+    try Data("untouched".utf8).write(to: auth)
+    let original = Data(
+      "# 中文注释\r\nmodel = 'old' # keep\r\nmodel_provider = 'old_provider'\r\n[projects.demo]\r\ntrust_level='trusted'\r\n[model_providers.old_provider]\r\nname='old'\r\nbase_url='http://127.0.0.1:1/v1'\r\nwire_api='responses'\r\n"
+        .utf8)
+    try original.write(to: config)
+    let applied = try save(catalog, true)
+    try require(applied.info.model == preferred && applied.changed, "initial")
+    let newConfig = try String(contentsOf: config, encoding: .utf8)
+    try require(
+      newConfig.contains(baseURL) && newConfig.contains("--codex-auth")
+        && !newConfig.contains(fake), "command authentication")
+    let binary = try Data(contentsOf: store.file(.profile))
+    try require(binary.range(of: Data(fake.utf8)) == nil, "encrypted")
+    try require(try store.decode(binary).key == fake, "decryption")
+    try expectFailure { _ = try store.decode(binary + Data([1])) }
+    try require(try store.status().1 == false, "status")
+    let task = Process()
+    task.executableURL = codex
+    task.arguments = ["debug", "models"]
+    task.environment = [
+      "HOME": scratch.path, "CODEX_HOME": store.home.path, "PATH": "/usr/bin:/bin",
+    ]
+    task.currentDirectoryURL = scratch
+    task.standardOutput = FileHandle.nullDevice
+    try task.run()
+    task.waitUntilExit()
+    try require(task.terminationStatus == 0, "Codex reads actual CPA config")
+    try require(try !save(catalog).changed, "idempotent")
+    let limited = try Catalog(source, allowed: [catalog.visible[1]])
+    try require(try save(limited).info.pending, "first removal pending")
+    try require(try save(limited).info.model == limited.best, "confirmed fallback")
+    try store.restore()
+    try require(try Data(contentsOf: config) == original, "byte exact undo")
+    try require(
+      try contents(store.file(.models)) == nil && contents(store.file(.profile)) == nil,
+      "no residual profile")
+    print("Apply / parse / encryption / tamper / sync / failover / exact restoration OK")
+    _ = try save(catalog, true)
+    let active = try String(contentsOf: config, encoding: .utf8)
+    try active.replacingOccurrences(of: baseURL, with: "https://invalid.example").write(
+      to: config, atomically: true, encoding: .utf8)
+    try expectFailure { _ = try save(catalog) }
+    try expectFailure { try store.restore() }
+    try (active + "\n[projects.added]\ntrust_level='trusted'\n").write(
+      to: config, atomically: true, encoding: .utf8)
+    try store.restore()
+    let merged = try String(contentsOf: config, encoding: .utf8)
+    try require(
+      merged.contains("projects.added") && merged.contains("# keep")
+        && !merged.contains("cpa_aishui"), "merge")
+    try fm.removeItem(at: config)
+    _ = try save(catalog, true)
+    try store.restore()
+    try require(!fm.fileExists(atPath: config.path), "restore absent")
+    try Data("[broken".utf8).write(to: config)
+    try expectFailure { _ = try save(catalog, true) }
+    try fm.removeItem(at: config)
+    try fm.createSymbolicLink(at: config, withDestinationURL: auth)
+    try expectFailure { _ = try save(catalog, true) }
+    try fm.removeItem(at: config)
+    try fm.linkItem(at: auth, to: config)
+    try expectFailure { _ = try save(catalog, true) }
+    try fm.removeItem(at: config)
+    try require(try Data(contentsOf: auth) == Data("untouched".utf8), "auth was modified")
+    try store.locked { try expectFailure { try store.locked {} } }
+    let undo = [Undo(slot: .config, original: original, newHash: digest(Data("pending".utf8)))]
+    try Vault.seal(undo, tag: "rollback:" + store.id).write(to: store.journal)
+    try Data("pending".utf8).write(to: config)
+    try store.locked {}
+    try require(
+      try Data(contentsOf: config) == original && !fm.fileExists(atPath: store.journal.path),
+      "rollback")
+    print(
+      "Provider conflict / unrelated edits / absent config / bad TOML / links / auth.json / lock / recovery OK"
+    )
+  }
+}

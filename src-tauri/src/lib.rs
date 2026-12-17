@@ -1,0 +1,15 @@
+#[cfg(windows)]
+mod catalog;
+#[cfg(windows)]
+mod desktop;
+#[cfg(windows)]
+mod profile;
+#[cfg(windows)]
+mod storage;
+#[cfg(windows)]
+pub use desktop::run;
+
+#[cfg(not(windows))]
+pub fn run() {
+    eprintln!("CPA 0.2 for Windows requires Windows");
+}

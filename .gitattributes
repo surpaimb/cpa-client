@@ -1,0 +1,11 @@
+# These public fixture bytes are bound by committed size/SHA-256 manifests.
+# Checkout must preserve the Git blob bytes on every platform.
+crates/employee-config-core/tests/fixtures/** -text
+
+# Retain the reviewed build inputs byte-for-byte on Windows.
+/Cargo.lock -text
+/pnpm-lock.yaml -text
+/package.json -text
+/third_party/cc-switch/LICENSE -text
+/scripts/windows/THIRD-PARTY.txt -text
+/script/*.sh text eol=lf

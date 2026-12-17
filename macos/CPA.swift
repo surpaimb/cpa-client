@@ -1,0 +1,111 @@
+import AppKit
+import SwiftUI
+
+@main enum CPA {
+  @MainActor static func main() {
+    let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--codex-auth" {
+      guard args.count == 2 else { exit(1) }
+      do {
+        try Store.provide(args[1])
+        exit(0)
+      } catch {
+        FileHandle.standardError.write(Data("CPA 无法提供本机凭据。\n".utf8))
+        exit(1)
+      }
+    }
+    guard args.allSatisfy({ $0.hasPrefix("-psn_") }) else { exit(2) }
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.setActivationPolicy(.regular)
+    app.delegate = delegate
+    withExtendedLifetime(delegate) { app.run() }
+  }
+}
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+  let controller = Controller()
+  var window: NSWindow!
+  var item: NSStatusItem?
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    setupMenus()
+    window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 448, height: 524),
+      styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.title = "CPA"
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.contentView = NSHostingView(rootView: Panel(c: controller))
+    window.delegate = self
+    window.center()
+    controller.start()
+    showPanel()
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    showPanel()
+    return true
+  }
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if controller.configured || controller.busy {
+      sender.orderOut(nil)
+      return false
+    }
+    NSApp.terminate(nil)
+    return false
+  }
+  @objc func showPanel() {
+    window?.deminiaturize(nil)
+    window?.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+  @objc func sync() {
+    showPanel()
+    controller.manualRefresh()
+  }
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    menu.item(withTag: 1)?.isEnabled = controller.current && !controller.busy && !controller.blocked
+  }
+  func setupMenus() {
+    let bar = NSMenu()
+    let app = NSMenu(title: "CPA")
+    bar.addItem(withTitle: "CPA", action: nil, keyEquivalent: "").submenu = app
+    app.addItem(
+      withTitle: "关于 CPA", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+      keyEquivalent: "")
+    app.addItem(.separator())
+    app.addItem(withTitle: "隐藏 CPA", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    app.addItem(
+      withTitle: "退出 CPA", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let edit = NSMenu(title: "编辑")
+    bar.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+    for (label, selector, key) in [
+      ("撤销", "undo:", "z"), ("重做", "redo:", "Z"), ("剪切", "cut:", "x"), ("拷贝", "copy:", "c"),
+      ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a"),
+    ] {
+      edit.addItem(withTitle: label, action: NSSelectorFromString(selector), keyEquivalent: key)
+    }
+    let win = NSMenu(title: "窗口")
+    bar.addItem(withTitle: "窗口", action: nil, keyEquivalent: "").submenu = win
+    win.addItem(
+      withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    win.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    NSApp.mainMenu = bar
+    let tray = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    tray.button?.image = NSImage(systemSymbolName: "cloud.fill", accessibilityDescription: "CPA 菜单")
+    tray.button?.toolTip = "CPA · Codex 模型同步"
+    let menu = NSMenu()
+    menu.autoenablesItems = false
+    menu.delegate = self
+    menu.addItem(withTitle: "打开 CPA", action: #selector(showPanel), keyEquivalent: "").target = self
+    let refresh = menu.addItem(withTitle: "同步模型", action: #selector(sync), keyEquivalent: "")
+    refresh.target = self
+    refresh.tag = 1
+    menu.addItem(.separator())
+    menu.addItem(
+      withTitle: "退出 CPA", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""
+    ).target = NSApp
+    tray.menu = menu
+    item = tray
+  }
+}
