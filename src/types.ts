@@ -1,4 +1,5 @@
 export type Summary = {
+  api_url: string;
   total: number;
   models: string[];
   model: string;

@@ -1,6 +1,8 @@
 ﻿Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
+Var Update
 Name "CPA"
 OutFile "CPA-${CPA_VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Aishui CPA"
@@ -32,9 +34,34 @@ Section
   ${EndIf}
   Call EnsureWebView2
   SetShellVarContext current
+  StrCpy $Update "0"
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/CPAUPDATE" $1
+  IfErrors regular
+  StrCpy $Update "1"
+  IfFileExists "$INSTDIR\CPA.exe" 0 failed
+  StrCpy $2 150
+  wait_for_exit:
+    ClearErrors
+    Rename "$INSTDIR\CPA.exe" "$INSTDIR\CPA.previous"
+    IfErrors 0 unlocked
+    Sleep 200
+    IntOp $2 $2 - 1
+    IntCmp $2 0 failed failed wait_for_exit
+  unlocked:
+    ClearErrors
+    Rename "$INSTDIR\WebView2Loader.dll" "$INSTDIR\WebView2Loader.previous"
+    IfErrors restore_exe
+  regular:
   SetOutPath "$INSTDIR"
+  SetOverwrite try
+  ClearErrors
   File "CPA.exe"
+  IfErrors restore
   File "WebView2Loader.dll"
+  IfErrors restore
+  SetOverwrite on
   File "THIRD-PARTY.txt"
   File "README.txt"
   CreateShortcut "$DESKTOP\CPA.lnk" "$INSTDIR\CPA.exe"
@@ -44,6 +71,26 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion" "${CPA_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayIcon" "$INSTDIR\CPA.exe"
+  StrCmp $Update "1" 0 done
+  ClearErrors
+  Exec '"$INSTDIR\CPA.exe"'
+  IfErrors restore
+  Delete "$INSTDIR\CPA.previous"
+  Delete "$INSTDIR\WebView2Loader.previous"
+  Goto done
+  restore:
+    StrCmp $Update "1" 0 failed
+    Delete "$INSTDIR\WebView2Loader.dll"
+    Rename "$INSTDIR\WebView2Loader.previous" "$INSTDIR\WebView2Loader.dll"
+    Delete "$INSTDIR\CPA.exe"
+  restore_exe:
+    Rename "$INSTDIR\CPA.previous" "$INSTDIR\CPA.exe"
+    Exec '"$INSTDIR\CPA.exe"'
+  failed:
+    MessageBox MB_ICONSTOP "无法更新 CPA。请退出托盘后重新安装。" /SD IDOK
+    SetErrorLevel 4
+    Abort
+  done:
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current

@@ -7,8 +7,8 @@
     <key>CFBundleIdentifier</key><string>ren.aishui.cpa.macos</string>
     <key>CFBundleExecutable</key><string>CPA</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>22</string>
-    <key>CFBundleShortVersionString</key><string>0.2.2</string>
+    <key>CFBundleVersion</key><string>25</string>
+    <key>CFBundleShortVersionString</key><string>0.2.5</string>
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
     <key>CFBundleIconFile</key><string>CPA.icns</string>

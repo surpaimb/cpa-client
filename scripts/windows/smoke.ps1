@@ -50,3 +50,14 @@ try {
   if (!$p.HasExited) { $p.Kill() }
   $p.Dispose()
 }
+
+# Use the real silent upgrade path and check that NSIS restarts the installed copy.
+$setup = Start-Process -FilePath (Resolve-Path $Installer).Path -ArgumentList '/S','/CPAUPDATE' -PassThru
+if (!$setup.WaitForExit(60000) -or $setup.ExitCode -ne 0) { throw 'Silent upgrade failed' }
+Start-Sleep -Seconds 5
+$app = @(Get-Process CPA -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
+if ($app.Count -ne 1 -or $app[0].HasExited -or (Test-Path "$dir\CPA.previous")) {
+  throw 'Upgrade did not restart the installed CPA'
+}
+$app[0].Kill()
+Write-Host 'Silent upgrade and restart passed'

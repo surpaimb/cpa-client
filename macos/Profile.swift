@@ -11,6 +11,7 @@ struct Summary: Codable {
   var total: Int
   var updated: Date
   var pending: Bool
+  var apiURL: String? // older encrypted records implicitly use the default gateway
   init(_ catalog: Catalog) {
     model = catalog.best
     visible = catalog.visible
@@ -42,7 +43,7 @@ extension Store {
   func decode(_ data: Data) throws -> Profile {
     try Vault.open(Profile.self, data, tag: "state:" + id)
   }
-  func block(_ exe: URL) throws -> String {
+  func block(_ exe: URL, base: String) throws -> String {
     let command = exe.path
     guard !command.hasPrefix("/Volumes/"), !command.contains("/AppTranslocation/") else {
       throw Failure("请先将 CPA 拖到「应用程序」文件夹，从那里打开后再配置。")
@@ -52,7 +53,7 @@ extension Store {
       # CPA · Aishui
       [model_providers.cpa_aishui]
       name = "CPA"
-      base_url = "\(baseURL)"
+      base_url = \(try quoted(base))
       wire_api = "responses"
       requires_openai_auth = false
       supports_websockets = false
@@ -89,37 +90,43 @@ extension Store {
       } catch { return (pr.info, true) }
     }
   }
-  func update(_ newKey: String?) async throws -> ResultInfo {
+  func update(_ newKey: String?, base: String) async throws -> ResultInfo {
     let snapshot = try locked { try contents(file(.profile)) }
     let key: String
+    let address: String
     if let newKey {
       key = newKey
+      address = try endpoint(base)
     } else if let snapshot {
-      key = try decode(snapshot).key
+      let profile = try decode(snapshot)
+      key = profile.key
+      address = profile.info.apiURL ?? baseURL
     } else {
       throw Failure("请先完成一键配置。")
     }
-    let catalog = try await Network.fetch(key, checkEngine: true)
+    let catalog = try await Network.fetch(key, base: address, checkEngine: true)
     try Task.checkCancellation()
     guard let exe = Bundle.main.executableURL else { throw ioIssue }
     return try locked {
       guard try contents(file(.profile)) == snapshot else { throw conflict }
-      return try apply(catalog, key: newKey, exe: exe)
+      return try apply(catalog, key: newKey, exe: exe, base: address)
     }
   }
-  func apply(_ catalog: Catalog, key: String?, exe: URL) throws -> ResultInfo {
+  func apply(_ catalog: Catalog, key: String?, exe: URL, base: String = baseURL) throws -> ResultInfo {
     let old = try contents(file(.profile))
     let oldModels = try contents(file(.models))
     let config = try contents(file(.config))
     let previous = try old.map(decode)
     if previous == nil && (key == nil || oldModels != nil) { throw conflict }
-    let section = try block(exe)
+    let address = try endpoint(key == nil ? (previous?.info.apiURL ?? baseURL) : base)
+    let section = try block(exe, base: address)
     var state =
       previous
       ?? Profile(
         original: config, installedHash: "", block: section, key: "", info: Summary(catalog),
         missing: [])
     var summary = Summary(catalog)
+    summary.apiURL = address
     if let key {
       state.key = key
     } else {

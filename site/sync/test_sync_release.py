@@ -1,5 +1,7 @@
 import hashlib
 import io
+import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -44,7 +46,7 @@ class SyncTests(unittest.TestCase):
         self.current = self.root / "current"
         self.publish(*fixture("0.2.2"))
 
-    def publish(self, release, files):
+    def publish(self, release, files, key=None):
         def fetch(url, bounds=None):
             self.assertTrue(url.startswith(sync.DOWNLOAD + "/"))
             body = files[release["assets"][int(url.rsplit("/", 1)[-1]) - 1]["name"]]
@@ -60,7 +62,27 @@ class SyncTests(unittest.TestCase):
             return response
 
         with patch.object(sync, "fetch", fetch):
-            return sync.sync(self.root, TEMPLATE, release)
+            return sync.sync(self.root, TEMPLATE, release, key)
+
+    def test_signed_feed_and_failed_signing(self):
+        private, public = self.root / "private", self.root / "public"
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", private], check=True)
+        subprocess.run(["openssl", "pkey", "-in", private, "-pubout", "-out", public], check=True)
+        for version in ("0.2.2", "0.2.5"):
+            release, files = fixture(version)
+            self.publish(release, files, private)
+            feed = json.loads((self.current / "update.json").read_text())
+            mac, win = [hashlib.sha256(files[name]).hexdigest() for name in sync.installer_names(version)]
+            self.assertEqual((feed["version"], feed["windows"], feed["macos"]), (version, win, mac))
+            sig, payload = self.root / "sig", self.root / "message"
+            sig.write_bytes(bytes.fromhex(feed["signature"]))
+            payload.write_bytes(f"CPA Client update v1\n{version}\n{win}\n{mac}\n".encode())
+            subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
+                            "-inkey", public, "-sigfile", sig, "-in", payload], check=True)
+        with patch.object(sync, "update_feed", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.publish(*fixture("0.2.6"), key=private)
+        self.assertEqual(self.current.readlink(), Path("0.2.5"))
+        self.assertFalse((self.root / "0.2.6").exists())
 
     def test_switch_and_keep_old_links(self):
         self.publish(*fixture("0.2.10", manifest=False))

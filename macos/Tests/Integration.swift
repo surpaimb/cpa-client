@@ -57,6 +57,20 @@ import Foundation
       "# 中文注释\r\nmodel = 'old' # keep\r\nmodel_provider = 'old_provider'\r\n[projects.demo]\r\ntrust_level='trusted'\r\n[model_providers.old_provider]\r\nname='old'\r\nbase_url='http://127.0.0.1:1/v1'\r\nwire_api='responses'\r\n"
         .utf8)
     try original.write(to: config)
+    try require(try endpoint(" https://CPA.aishui.ren/ ") == baseURL, "default API")
+    for bad in ["https://ex.com/../v1", "https://api.example/?x=y", "https://user@ex.com",
+                "http://remote.local", "https://ex.com:99999", "https://host/#key", ""] {
+      try expectFailure { _ = try endpoint(bad) }
+    }
+    let custom = "http://127.0.0.1:8317/alt/v1"
+    _ = try store.locked { try store.apply(catalog, key: fake, exe: exe, base: custom + "/") }
+    try require(try store.status().0?.apiURL == custom, "saved address")
+    try require(try save(catalog).info.apiURL == custom, "sync keeps address")
+    try require(try String(contentsOf: config, encoding: .utf8).contains(custom), "provider base")
+    _ = try save(catalog, true)
+    try require(try store.status().0?.apiURL == baseURL, "switch back")
+    try store.restore()
+    try require(try Data(contentsOf: config) == original, "custom exact restore")
     let applied = try save(catalog, true)
     try require(applied.info.model == preferred && applied.changed, "initial")
     let newConfig = try String(contentsOf: config, encoding: .utf8)

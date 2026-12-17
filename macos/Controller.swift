@@ -3,6 +3,28 @@ import SwiftUI
 @MainActor final class Controller: ObservableObject {
   @Published var input = "" { didSet { if oldValue != input { validate() } } }
   @Published var selected = false
+  @Published var address = baseURL
+  @Published var settings = false
+  @Published var updateNote = ""
+  @Published var checkingUpdate = false
+  @Published var installing = false
+  @Published var automatic = !UserDefaults.standard.bool(forKey: "disableAutomaticUpdates") {
+    didSet { UserDefaults.standard.set(!automatic, forKey: "disableAutomaticUpdates") }
+  }
+  var changedURL: Bool { address != (summary?.apiURL ?? baseURL) }
+  func changeAddress(_ text: String) throws {
+    let normalized = try endpoint(text)
+    if normalized != address {
+      input = ""
+      verification?.cancel()
+      checking = false
+      preview = nil
+      address = normalized
+      failed = false
+      message = changedURL ? "请重新输入此地址的 Key，配置后生效。" : ""
+    }
+    settings = false
+  }
   @Published var detected = false
   @Published var busy = false
   @Published var checking = false
@@ -14,10 +36,41 @@ import SwiftUI
   @Published var blocked = false
   private var verification: Task<Void, Never>?
   private var cycle: Task<Void, Never>?
+  private var updateCycle: Task<Void, Never>?
+  @Published var inspecting = false
+  var updateIdle: Bool { ready && !busy && input.isEmpty && !changedURL && !inspecting }
+  func checkUpdate(manual: Bool = false) async {
+    guard !checkingUpdate, !installing else { return }
+    checkingUpdate = true
+    defer { checkingUpdate = false }
+    do {
+      guard let release = try await Updates.available() else {
+        updateNote = "已是最新版本 v" + Updates.current
+        return
+      }
+      updateNote = "可更新至 v" + release.version
+      guard updateIdle, manual ? settings : (automatic && !settings) else { return }
+      installing = true
+      busy = true
+      settings = false
+      failed = false
+      message = "正在安装 v" + release.version + "，完成后自动重启…"
+      try await Updates.install(release)
+      NSApp.terminate(nil)
+    } catch {
+      updateNote = (error as? Failure)?.message ?? "无法安装更新，请稍后重试。"
+      if installing {
+        installing = false
+        busy = false
+        failed = true
+        message = updateNote
+      }
+    }
+  }
   var key: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
   var configured: Bool { summary != nil }
-  var current: Bool { configured && key.isEmpty }
-  var shown: Summary? { key.isEmpty ? summary : preview }
+  var current: Bool { configured && key.isEmpty && !changedURL }
+  var shown: Summary? { key.isEmpty && !changedURL ? summary : preview }
   var enabled: Bool { ready && !busy && !blocked && selected && (current || preview != nil) }
   var hint: String {
     if checking { return "正在验证…" }
@@ -36,11 +89,24 @@ import SwiftUI
       let store = try Store()
       let state = try store.status()
       summary = state.0
+      address = state.0?.apiURL ?? baseURL
       blocked = state.1
       selected = detected || configured
       ready = true
       if blocked { report(conflict) }
     } catch { report(error) }
+    if ProcessInfo.processInfo.environment["CPA_SMOKE"] != "1" {
+      updateCycle = Task {
+        var next = Date()
+        while !Task.isCancelled {
+          try? await Task.sleep(nanoseconds: 15_000_000_000)
+          if !Task.isCancelled && automatic && updateIdle && !settings && Date() >= next {
+            next = Date().addingTimeInterval(6 * 3600)
+            await checkUpdate()
+          }
+        }
+      }
+    }
     cycle = Task {
       try? await Task.sleep(nanoseconds: 2_000_000_000)
       while !Task.isCancelled {
@@ -61,13 +127,14 @@ import SwiftUI
     failed = false
     message = ""
     let token = key
+    let url = address
     guard !token.isEmpty else { return }
     checking = true
     verification = Task {
       do {
         try await Task.sleep(nanoseconds: 450_000_000)
-        let catalog = try await Network.fetch(token, checkEngine: false)
-        guard !Task.isCancelled && key == token else { return }
+        let catalog = try await Network.fetch(token, base: url, checkEngine: false)
+        guard !Task.isCancelled && key == token && address == url else { return }
         preview = Summary(catalog)
       } catch { if !Task.isCancelled { report(error) } }
       if !Task.isCancelled { checking = false }
@@ -99,8 +166,9 @@ import SwiftUI
     message = ""
     defer { busy = false }
     do {
-      let result = try await Store().update(token)
+      let result = try await Store().update(token, base: address)
       summary = result.info
+      address = result.info.apiURL ?? baseURL
       input = ""
       selected = true
       if result.info.pending {
@@ -122,6 +190,7 @@ import SwiftUI
       try Store().restore()
       blocked = false
       summary = nil
+      address = baseURL
       input = ""
       failed = false
       message = "已恢复原配置，请重新启动 Codex。"

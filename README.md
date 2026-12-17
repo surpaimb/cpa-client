@@ -20,11 +20,19 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 ## 首次配置
 
 1. CPA 启动时会检测 Codex。未检测到时，点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex 后点击重新检测。也可先勾选 Codex 进行预配置。
-2. 在 CPA 输入专用的 **CPA 客户端 Key**。验证和模型同步会访问固定网关 `https://cpa.aishui.ren/v1`。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
+2. 在 CPA 输入专用的 **CPA 客户端 Key**。默认地址为 `https://cpa.aishui.ren/v1`。可先点击 API Key 右侧的地址修改 API URL，再输入该服务的 Key。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
 3. 确认勾选 Codex，点击「一键配置」。配置完成后，完全退出并重启 Codex，**新建会话**。
 4. 默认优先选择 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。
 
 配置生效后，Codex 的模型请求会发往上述网关。请确认你有权将当前项目的相关内容发送给该服务。安装包和源码均不附带可用 Key。
+
+## 接口地址与自动更新
+
+- 点击 API Key 右侧的地址打开设置。可填 HTTPS 地址，HTTP 仅支持本机回环地址。只填域名时自动补上 `/v1`。不要在 URL 中填写账号、密钥、查询参数或片段。
+- 更换地址会清空本次输入。确认地址属于可信服务后再输入对应的 Key，验证并点击「一键配置」才会替换现有配置。旧地址和 Key 在此之前仍有效。使用「恢复默认」可切回默认网关。
+- 自建网关需提供 Responses 接口、`/models` 列表，以及带 `client_version` 参数的 Codex 模型目录。只有通用模型列表的服务无法完成配置。
+- 从 v0.2.5 起，默认启动后及每 6 小时检查稳定版。空闲时自动校验、安装并重启 CPA。设置中可以关闭自动安装或点击「检查更新」。正在编辑时会暂缓安装。v0.2.4 及更早版本需先手动安装一次新版。
+- 更新只访问官网，不使用用户配置的 API 地址或 Key。客户端校验 Ed25519 签名、版本号和对应平台的 SHA-256，拒绝降级。Windows 需安装到默认目录，Mac 需从可写的应用程序目录启动。更新签名与操作系统的代码签名、公证相互独立。
 
 ## 同步与恢复
 
@@ -46,4 +54,4 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 - [发布新版与自动同步](site/sync/) · 推送 `vX.Y.Z` 标签后，[GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 自动构建两端安装包、发布 Release 并验证官网同步结果。
 - [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE)
 
-本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。当前版本仅为 Codex 提供接入配置，使用固定的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。
+本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。当前版本仅为 Codex 提供接入配置，可连接兼容的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。

@@ -7,6 +7,7 @@ After=network-online.target
 Type=oneshot
 User=cpa-release
 Group=cpa-release
+LoadCredential=cpa-update.key:/etc/cpa-release-sync/update-ed25519.pem
 WorkingDirectory=/srv/cpa-client/releases
 ExecStart=/usr/bin/python3 -IB /usr/local/lib/cpa-release-sync/sync_release.py . /usr/local/lib/cpa-release-sync/index.html
 TimeoutStartSec=45min

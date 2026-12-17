@@ -45,6 +45,14 @@ location = /downloads/cpa.png {
     add_header Cache-Control "public, max-age=86400";
     limit_except GET { deny all; }
 }
+location = /downloads/update.json {
+    try_files /releases/current/update.json =404;
+    types { }
+    default_type application/json;
+    add_header X-Content-Type-Options nosniff;
+    add_header Cache-Control no-store;
+    limit_except GET { deny all; }
+}
 location = /downloads/SHA256SUMS.txt {
     try_files /releases/current/SHA256SUMS.txt /downloads/SHA256SUMS.txt =404;
     types { }

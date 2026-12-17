@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -214,7 +215,21 @@ def render(html, version, assets):
     return html.replace('/downloads/SHA256SUMS.txt', f'/downloads/CPA-{version}-SHA256SUMS.txt')
 
 
-def sync(root, template, release):
+def update_feed(version, assets, key):
+    # Only called after both files match GitHub's release digests and the manifest.
+    mac, win = (assets[name]["digest"][7:] for name in installer_names(version))
+    message = f"CPA Client update v1\n{version}\n{win}\n{mac}\n".encode("ascii")
+    with tempfile.TemporaryDirectory() as td:
+        payload = Path(td) / "payload"
+        payload.write_bytes(message)
+        signature = subprocess.check_output([
+            "openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(key), "-in", str(payload)
+        ], timeout=10)
+    require(len(signature) == 64, "invalid Ed25519 signature length")
+    return json.dumps(dict(version=version, windows=win, macos=mac, signature=signature.hex())) + "\n"
+
+
+def sync(root, template, release, key=None):
     require(release["draft"] is False and release["prerelease"] is False, "not a stable release")
     tag = release["tag_name"]
     require(re.fullmatch("v" + VERSION, tag), "expected tag vX.Y.Z")
@@ -234,6 +249,16 @@ def sync(root, template, release):
         for name in installer_names(version):
             verify_file(target / name, assets[name])
         require((target / "index.html").read_text(encoding="utf-8") == page, "stored page differs from template")
+        if key:
+            # Backfill an existing verified release, e.g. when enabling updates.
+            feed = update_feed(version, assets, key)
+            output = target / "update.json"
+            if not output.exists() or output.read_text() != feed:
+                with tempfile.TemporaryDirectory(dir=root, prefix=".sync-") as tmp:
+                    pending = Path(tmp) / "update.json"
+                    pending.write_text(feed)
+                    pending.chmod(0o644)
+                    pending.replace(output)
         if previous == version:
             return f"already serving {tag}"
     else:
@@ -253,6 +278,8 @@ def sync(root, template, release):
                 download(tag, assets[name], dest / name)
             (dest / SUMS).write_text(checksums, encoding="ascii")
             (dest / "index.html").write_text(page, encoding="utf-8")
+            if key:
+                (dest / "update.json").write_text(update_feed(version, assets, key))
             for file in dest.iterdir():
                 file.chmod(0o644)
             dest.chmod(0o755)
@@ -275,7 +302,9 @@ def main():
     args = parser.parse_args()
     with (args.root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        print(sync(args.root, args.template, retry(latest)))
+        credentials = os.environ.get("CREDENTIALS_DIRECTORY")
+        key = Path(credentials) / "cpa-update.key" if credentials else None
+        print(sync(args.root, args.template, retry(latest), key))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 [package]
 name = "cpa-cloud-employee-config"
-version = "0.2.2"
+version = "0.2.5"
 description = "Native employee configuration client for CPA Cloud"
 edition.workspace = true
 rust-version.workspace = true
@@ -21,6 +21,7 @@ tauri = { workspace = true, features = ["tray-icon"] }
 serde_json.workspace = true
 toml_edit.workspace = true
 sha2.workspace = true
+ring.workspace = true
 hex.workspace = true
 reqwest.workspace = true
 zeroize.workspace = true

@@ -14,7 +14,7 @@
 
 ## 文件与保护
 
-- 服务地址固定为 https://cpa.aishui.ren/v1 。输入 Key 后会向该服务验证模型权限。应用不会读取或写入 Codex 的 auth.json。
+- 默认地址为 `https://cpa.aishui.ren/v1`。点击 API Key 右侧的地址可修改网关和设置自动更新。更换地址后重新输入对应的 Key。应用不会读取或写入 Codex 的 auth.json。
 - 在 CODEX_HOME 指定的目录或默认的 ~/.codex/ 内更新 config.toml。通过命令认证提供凭据。密钥、配置备份及回滚记录在 ~/Library/Application Support/AishuiCPA/profiles/ 按配置目录分开并加密存放。随机加密密钥由本机登录钥匙串保护。模型目录是独立的 JSON 文件。
 - 恢复操作会移除相应的加密凭据及模型目录。其他配置发生变化时，程序尝试只撤销 CPA 管理的字段。遇到供应商冲突会暂停写入。恢复前请保留原应用与登录钥匙串。
 - 默认构建使用本地临时签名，未做 Apple 公证。面向其他电脑公开分发前需使用相应的 Developer ID 和公证流程。

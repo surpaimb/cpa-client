@@ -47,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     return true
   }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
-    if controller.configured || controller.busy {
+    if controller.configured || controller.busy || controller.installing {
       sender.orderOut(nil)
       return false
     }

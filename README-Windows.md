@@ -15,7 +15,7 @@ cargo build --locked --release -p cpa-cloud-employee-config
 .\scripts\windows\package.ps1 -Makensis "C:\Program Files (x86)\NSIS\makensis.exe"
 ```
 
-GitHub Actions 会在临时注册表项下使用模拟引导程序检查缺失、已安装和补装失败三种情形。构建完成后，在独立的配置目录中实际安装 EXE 并等待 WebView 加载界面、成功读取启动状态并正常关闭。
+GitHub Actions 会在临时注册表项下使用模拟引导程序检查缺失、已安装和补装失败三种情形。构建完成后，在独立的配置目录中实际安装 EXE 并等待 WebView 加载界面、成功读取启动状态并正常关闭，再测试静默升级及重启。
 
 如已安装不同路径的 NSIS，请调整 `-Makensis`。输出位于 `target/windows-package/`。默认使用随本版本安装包发布的第三方声明。可通过 `-NoticesOnly` 单独验证。依赖清单或锁文件发生变化时，请提供经复核的新版声明目录 `-LegalSource`，其中需包含 `manifest.json` 及其引用的许可文件。
 

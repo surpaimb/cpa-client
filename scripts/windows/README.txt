@@ -6,5 +6,5 @@
 CPA 在启动时和托盘运行期间每 30 分钟同步。关闭窗口会保留已配置的 CPA 在托盘中。右键托盘图标可退出。
 退出 CPA 后可以继续使用 Codex。不要移动或删除安装目录的 CPA.exe，Codex 通过该程序向当前 Windows 账户读取凭据。
 切换回其他服务或卸载前，使用“恢复原配置”，再从托盘退出。请勿同时使用 CC Switch 修改同一供应商。
-需要支持命令认证和自定义模型目录的新版 Codex、WebView2 及 Windows 用户凭据保护。仅连接 https://cpa.aishui.ren/v1。
+需要支持命令认证和自定义模型目录的新版 Codex、WebView2 及 Windows 用户凭据保护。默认接口为 https://cpa.aishui.ren/v1。点击接口地址可修改 API URL 和自动更新设置。更换地址后请重新输入对应的 Key。
 此版本是内部测试版本，未做代码签名。

@@ -55,3 +55,14 @@ li{padding:9px 6px;border-top:1px solid var(--line);font-family:Consolas,monospa
 .choices{justify-content:flex-end;gap:12px}
 .confirm{width:auto;padding:0 16px;height:40px;font-size:14px}
 @media(max-height:590px){main{padding-top:17px}header{margin-bottom:19px}.hint{margin-bottom:15px}.message{min-height:45px}.catalog{margin-bottom:12px}}
+.key-label,.pref-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.key-label{margin:-7px 0}
+.endpoint{min-width:0;max-width:72%;color:var(--main);font-size:13px}
+.endpoint span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;direction:ltr}
+.endpoint svg,.pref-row svg{flex:none;width:17px}
+.preferences form{padding:6px 0 15px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.preferences .choices{margin-top:14px}
+.pref-row label{display:flex;align-items:center;gap:6px}
+.pref-row button{font-size:13px;color:var(--main)}
+.pref-row input{width:17px;height:17px;accent-color:var(--main)}
+#base-url{width:100%;border:1px solid #abc3c5;border-radius:9px;padding:9px 11px;margin:3px 0 5px}

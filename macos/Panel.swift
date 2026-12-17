@@ -33,11 +33,22 @@ struct Panel: View {
         }.font(.callout.weight(.medium)).foregroundColor(badge).padding(.horizontal, 10).padding(
           .vertical, 6
         ).background(Capsule().fill(badge.opacity(0.1)))
-      }.padding(.bottom, 26)
-      Text("API Key").font(.headline)
+      }.padding(.bottom, 18)
+      HStack {
+        Text("API Key").font(.headline)
+        Spacer()
+        Button { c.settings = true } label: {
+          HStack(spacing: 6) {
+            Text(c.address.replacingOccurrences(of: "https://", with: ""))
+              .lineLimit(1).truncationMode(.tail)
+            Image(systemName: "slider.horizontal.3")
+          }.foregroundColor(teal).frame(height: 32).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(c.address + " · 设置").accessibilityLabel("设置 API URL 和自动更新")
+          .disabled(c.busy || !c.ready)
+      }
       HStack(spacing: 10) {
         Image(systemName: "key").foregroundColor(.secondary)
-        SecureField(c.configured ? "已加密保存，粘贴新 Key 可更换" : "粘贴您的 CPA Key", text: $c.input)
+        SecureField(c.configured && !c.changedURL ? "已加密保存，粘贴新 Key 可更换" : "粘贴您的 CPA Key", text: $c.input)
           .focused($inputFocused).textFieldStyle(.plain).font(.system(size: 14)).accessibilityLabel(
             "API Key"
           )
@@ -142,7 +153,7 @@ struct Panel: View {
         Image(systemName: "shield.lefthalf.filled")
         Text(
           c.summary.map { "上次同步 " + $0.updated.formatted(date: .omitted, time: .shortened) }
-            ?? "cpa.aishui.ren")
+            ?? "CPA")
         Spacer()
         Button {
           confirm = true
@@ -162,6 +173,9 @@ struct Panel: View {
       } message: {
         Text("恢复接入 CPA 前的 Codex 配置，并移除本机保存的 CPA Key 和模型目录。")
       }
+      .sheet(isPresented: $c.settings) { Preferences(c: c) }
+      .onChange(of: models) { _ in c.inspecting = models || confirm }
+      .onChange(of: confirm) { _ in c.inspecting = models || confirm }
       .sheet(isPresented: $models) {
         VStack(alignment: .leading, spacing: 12) {
           HStack {
@@ -189,6 +203,51 @@ struct Panel: View {
           }
         }.frame(width: 340, height: 360).padding(22)
       }
+  }
+}
+
+private struct Preferences: View {
+  @ObservedObject var c: Controller
+  @State private var draft = ""
+  @State private var error = ""
+  var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Text("设置").font(.title2.bold())
+        Spacer()
+        Button { c.settings = false } label: {
+          Image(systemName: "xmark").frame(width: 32, height: 32)
+        }.buttonStyle(.plain).help("关闭").accessibilityLabel("关闭").keyboardShortcut(.cancelAction)
+      }
+      HStack {
+        Text("API URL").font(.headline)
+        Spacer()
+        Button("恢复默认") { draft = baseURL }.buttonStyle(.link).disabled(c.checkingUpdate)
+      }
+      TextField(baseURL, text: $draft).textFieldStyle(.roundedBorder)
+        .accessibilityLabel("API URL").disabled(c.checkingUpdate)
+        .onChange(of: draft) { _ in error = "" }
+      Text(error.isEmpty ? "更换地址需重新输入 Key，一键配置后生效。" : error)
+        .foregroundColor(error.isEmpty ? .secondary : .orange).font(.callout).fixedSize(horizontal: false, vertical: true)
+      Divider()
+      HStack {
+        Toggle("自动安装更新", isOn: $c.automatic)
+        Spacer()
+        Button { Task { await c.checkUpdate(manual: true) } } label: {
+          Label(c.checkingUpdate ? "检查中…" : "检查更新", systemImage: "arrow.clockwise")
+        }.disabled(c.checkingUpdate || c.busy || draft != c.address)
+      }
+      Text(c.updateNote.isEmpty ? "启动后及每 6 小时检查，空闲时更新并重启。" : c.updateNote)
+        .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+      HStack {
+        Text("CPA v" + Updates.current).foregroundColor(.secondary)
+        Spacer()
+        Button("确定") {
+          do { try c.changeAddress(draft) }
+          catch { self.error = (error as? Failure)?.message ?? "地址无效" }
+        }.keyboardShortcut(.defaultAction).disabled(draft.isEmpty || c.checkingUpdate || c.busy)
+      }
+    }.frame(width: 350).padding(22).onAppear { draft = c.address }
   }
 }
 

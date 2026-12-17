@@ -47,6 +47,10 @@ Windows 当前未签名，macOS 使用临时签名，未做 Apple 公证。工�
 
 以下示例适用于 Linux、systemd、Python 3.11+ 和 Nginx，站点根目录为 `/srv/cpa-client`。使用其他路径时请同时调整服务中的 `WorkingDirectory` 和 `ReadWritePaths`。先按[站点文档](../)放置静态资源并引入路由配置，确保 Nginx 可以读取 `releases/` 并跟随其中的相对符号链接。只对外提供配置里列出的下载路由。
 
+自动更新使用 OpenSSL 3 的 Ed25519 签名。发布机通过 systemd LoadCredential 仅向同步服务提供专用私钥。首次自建需在站点目录之外创建仅 root 可读的密钥，维护受保护的离线备份，将匹配的 32 字节公钥固定在两个客户端并替换签名测试样本。现有部署必须保留原密钥。更新公钥需先通过旧密钥签发过渡版。不要将私钥放进 Git、网页、日志或构建产物。
+
+同步服务先验证 GitHub 正式版和两个安装包的摘要，再签发 `/downloads/update.json`。签名内容为 ASCII 编码的 `CPA Client update v1`、无 v 前缀的版本、Windows SHA-256 和 macOS SHA-256，每行以 LF 结束。客户端只拼接固定的官网下载路径。同步失败时仍提供上一版的清单。
+
 在仓库根目录执行。专用账户只需创建一次。
 
 ```sh
@@ -55,6 +59,8 @@ sudo install -d -m 0755 /usr/local/lib/cpa-release-sync
 sudo install -d -o cpa-release -g cpa-release -m 0755 /srv/cpa-client/releases
 sudo install -m 0644 site/sync/sync_release.py site/downloads/index.html /usr/local/lib/cpa-release-sync/
 sudo install -m 0644 site/sync/cpa-release-sync.service site/sync/cpa-release-sync.timer /etc/systemd/system/
+sudo install -d -m 0700 /etc/cpa-release-sync
+sudo sh -c 'umask 077; set -C; test -e /etc/cpa-release-sync/update-ed25519.pem || openssl genpkey -algorithm ED25519 > /etc/cpa-release-sync/update-ed25519.pem'
 sudo systemctl daemon-reload
 sudo systemctl start cpa-release-sync.service
 sudo systemctl enable --now cpa-release-sync.timer

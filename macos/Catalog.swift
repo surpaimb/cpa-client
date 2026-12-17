@@ -2,6 +2,23 @@ import Darwin
 import Foundation
 
 let baseURL = "https://cpa.aishui.ren/v1"
+func endpoint(_ input: String) throws -> String {
+  let invalid = Failure("请填写 HTTPS 接口地址，不含账号、参数或片段。HTTP 仅限本机。")
+  var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+  while text.hasSuffix("/") { text.removeLast() }
+  guard text.utf8.count <= 1024, text.hasPrefix("https://") || text.hasPrefix("http://"),
+        text.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0)
+          || (48...57).contains($0) || ":/[]-._~".utf8.contains($0) }),
+        !text.split(separator: "/").contains(where: { $0 == "." || $0 == ".." }),
+        var url = URLComponents(string: text), let host = url.host?.lowercased(), !host.isEmpty,
+        url.scheme == "https" || ["localhost", "127.0.0.1", "[::1]", "::1"].contains(host),
+        (1...65535).contains(url.port ?? 443), url.url != nil else { throw invalid }
+  if !host.contains(":") { url.host = host }
+  if url.path.isEmpty { url.path = "/v1" }
+  guard let normalized = url.url?.absoluteString else { throw invalid }
+  return normalized
+}
+
 let preferred = "gpt-6.3-astra"
 typealias Object = [String: Any]
 let badCatalog = Failure("模型目录无效，已保留原配置。")
@@ -153,7 +170,7 @@ final class Network: NSObject, URLSessionTaskDelegate {
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) { completionHandler(nil) }
-  static func fetch(_ key: String, checkEngine: Bool) async throws -> Catalog {
+  static func fetch(_ key: String, base: String, checkEngine: Bool) async throws -> Catalog {
     guard (1...2048).contains(key.utf8.count), key.utf8.allSatisfy({ (33...126).contains($0) })
     else { throw Failure("请检查 API Key 格式。") }
     let config = URLSessionConfiguration.ephemeral
@@ -182,8 +199,9 @@ final class Network: NSObject, URLSessionTaskDelegate {
         return object
       } catch let e as Failure { throw e } catch { throw unavailable }
     }
-    var source = URLComponents(string: baseURL + "/models")!
-    let plain = try await get(source.url!)
+    guard var source = URLComponents(string: try endpoint(base) + "/models"),
+      let requestURL = source.url else { throw badCatalog }
+    let plain = try await get(requestURL)
     guard let rows = plain["data"] as? [Object] else { throw badCatalog }
     let ids = Set(rows.compactMap { $0["id"] as? String })
     guard !ids.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }

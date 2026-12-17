@@ -70,12 +70,16 @@ fn status() -> R<Status> {
     state
 }
 #[tauri::command]
-async fn verify(key: SecretString) -> R<Summary> {
-    profile::verify(key).await
+fn normalize_api_url(api_url: String) -> R<String> {
+    crate::catalog::endpoint(&api_url)
 }
 #[tauri::command]
-async fn apply(key: SecretString) -> R<Summary> {
-    profile::update(Some(key)).await
+async fn verify(key: SecretString, api_url: String) -> R<Summary> {
+    profile::verify(key, &api_url).await
+}
+#[tauri::command]
+async fn apply(key: SecretString, api_url: String) -> R<Summary> {
+    profile::update(Some((key, api_url))).await
 }
 #[tauri::command]
 async fn sync_models() -> R<Summary> {
@@ -125,7 +129,7 @@ fn cli(args: &[String]) -> R<()> {
             } else {
                 None
             };
-            stdout_json(&rt.block_on(profile::update(key))?)
+            stdout_json(&rt.block_on(profile::update(key.map(|k| (k, crate::catalog::BASE.to_owned()))))?)
         }
         _ => Err("参数无效".into()),
     }
@@ -271,6 +275,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             status,
             window_ready,
+            normalize_api_url,
+            crate::updates::check_update,
+            crate::updates::install_update,
             detect_codex,
             open_codex_guide,
             verify,

@@ -1,4 +1,4 @@
-//! Fixed CPA origin only. Never accept a host, request headers or a filesystem path from the UI.
+//! User-selected CPA API base. Redirects and URL credentials are never accepted.
 use crate::storage::R;
 use employee_config_core::SecretString;
 use serde_json::{json, Value};
@@ -248,18 +248,42 @@ async fn get(req: reqwest::RequestBuilder) -> R<Value> {
     }
     serde_json::from_slice(&body).map_err(|_| "CPA 返回的模型目录格式无效".into())
 }
-pub async fn fetch(key: &SecretString) -> R<Catalog> {
+pub fn endpoint(input: &str) -> R<String> {
+    const INVALID: &str = "请填写 HTTPS 接口地址，不含账号、参数或片段。HTTP 仅限本机。";
+    let text = input.trim().trim_end_matches('/');
+    if text.len() > 1024 || !text.bytes().all(|b| b.is_ascii_alphanumeric() || b":/[]-._~".contains(&b))
+        || text.split('/').any(|part| matches!(part, "." | ".."))
+        || !text.starts_with("https://") && !text.starts_with("http://")
+        || text.contains(":///")
+    {
+        return Err(INVALID.into());
+    }
+    let mut url = reqwest::Url::parse(text).map_err(|_| INVALID)?;
+    let host = url.host_str().ok_or(INVALID)?;
+    if url.port() == Some(0)
+        || url.scheme() == "http" && !matches!(host, "localhost" | "127.0.0.1" | "[::1]")
+    {
+        return Err(INVALID.into());
+    }
+    if url.path() == "/" {
+        url.set_path("/v1");
+    }
+    Ok(url.to_string())
+}
+
+pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
+    let base = endpoint(base)?;
     let token = key.expose_secret().trim();
     if token.is_empty() || token.len() > 2048 || !token.bytes().all(|b| b.is_ascii_graphic()) {
         return Err("请检查 API Key 格式".into());
     }
     let client = reqwest::Client::builder()
-        .https_only(true)
+        .https_only(base.starts_with("https:"))
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|_| NET)?;
-    let request = || client.get(format!("{BASE}/models")).bearer_auth(token);
+    let request = || client.get(format!("{base}/models")).bearer_auth(token);
     let plain = get(request()).await?;
     let ids = plain["data"]
         .as_array()
@@ -276,6 +300,16 @@ pub async fn fetch(key: &SecretString) -> R<Catalog> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn validates_api_bases() {
+        assert_eq!(endpoint(" https://CPA.aishui.ren/ ").unwrap(), BASE);
+        assert_eq!(endpoint("http://127.0.0.1:8317/path/v1/").unwrap(), "http://127.0.0.1:8317/path/v1");
+        for bad in ["", "file:///test", "http://api.example/v1", "https://key@ex.com",
+                    "https://ex.com/v1?q=x", "https://ex.com/#x", "https://ex.com/../v1",
+                    "http://localhost.example/", "https://bad host", "https://a:0"] {
+            assert!(endpoint(bad).is_err(), "{bad}");
+        }
+    }
     fn row(name: &str) -> Value {
         json!({"slug":name,"priority":1,"visibility":"list","supported_in_api":true,"display_name":name,"supported_reasoning_levels":[],"base_instructions":""})
     }

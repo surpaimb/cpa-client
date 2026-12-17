@@ -20,6 +20,8 @@ const FIELDS: [&str; 3] = ["model_provider", "model_catalog_json", "model"];
 struct Profile {
     id: String,
     key: String,
+    #[serde(default = "default_base")]
+    api_url: String,
     original: Option<String>,
     installed: String,
     provider_hash: String,
@@ -30,6 +32,7 @@ struct Profile {
     #[serde(default)]
     missing: Vec<String>,
 }
+fn default_base() -> String { BASE.to_string() }
 impl Drop for Profile {
     fn drop(&mut self) {
         self.key.zeroize();
@@ -52,6 +55,7 @@ impl Profile {
     }
     fn summary(&self) -> Summary {
         Summary {
+            api_url: self.api_url.clone(),
             models: self.visible.clone(),
             total: self.total,
             model: self.model.clone(),
@@ -63,6 +67,7 @@ impl Profile {
 }
 #[derive(Serialize, Clone, Default)]
 pub struct Summary {
+    pub api_url: String,
     pub models: Vec<String>,
     pub total: usize,
     pub model: String,
@@ -108,10 +113,10 @@ fn ensure_owned(p: &Paths, d: &DocumentMut, profile: &Profile) -> R<()> {
     }
     Ok(())
 }
-fn configure(d: &mut DocumentMut, p: &Paths, model: &str, exe: &Path) -> R<()> {
+fn configure(d: &mut DocumentMut, p: &Paths, model: &str, exe: &Path, base: &str) -> R<()> {
     let mut provider = Table::new();
     provider["name"] = value("CPA");
-    provider["base_url"] = value(BASE);
+    provider["base_url"] = value(base);
     provider["wire_api"] = value("responses");
     provider["requires_openai_auth"] = value(false);
     provider["supports_websockets"] = value(false);
@@ -168,31 +173,33 @@ pub fn auth(id: &str) -> R<SecretString> {
     let profile = Profile::decode(&read(&file)?.ok_or(BAD)?, id)?;
     Ok(SecretString::new(profile.key.clone()))
 }
-pub async fn verify(key: SecretString) -> R<Summary> {
-    let cat = catalog::fetch(&key).await?;
+pub async fn verify(key: SecretString, base: &str) -> R<Summary> {
+    let api_url = catalog::endpoint(base)?;
+    let cat = catalog::fetch(&key, &api_url).await?;
     Ok(Summary {
+        api_url,
         model: cat.preferred(),
         models: cat.visible,
         total: cat.total,
         ..Default::default()
     })
 }
-pub async fn update(key: Option<SecretString>) -> R<Summary> {
+pub async fn update(change: Option<(SecretString, String)>) -> R<Summary> {
     let p = Paths::current()?;
     let before = {
         let _guard = p.lock()?;
         read(&p.state())?
     };
-    let applying = key.is_some();
-    let key = match key {
-        Some(k) => k,
-        None => SecretString::new(
-            Profile::decode(before.as_deref().ok_or("请先配置 Codex")?, &p.id)?
-                .key
-                .clone(),
-        ),
+    let applying = change.is_some();
+    // Background sync always uses the URL and key from the same encrypted snapshot.
+    let (key, base) = match change {
+        Some((key, base)) => (key, catalog::endpoint(&base)?),
+        None => {
+            let saved = Profile::decode(before.as_deref().ok_or("请先配置 Codex")?, &p.id)?;
+            (SecretString::new(saved.key.clone()), saved.api_url.clone())
+        }
     };
-    let cat = catalog::fetch(&key).await?.for_installed_engine().await?;
+    let cat = catalog::fetch(&key, &base).await?.for_installed_engine().await?;
     let _guard = p.lock()?;
     if read(&p.state())? != before {
         return Err("配置已更新，请重试".into());
@@ -200,11 +207,11 @@ pub async fn update(key: Option<SecretString>) -> R<Summary> {
     save(
         &p,
         cat,
-        if applying { Some(&key) } else { None },
+        applying.then_some((&key, base.as_str())),
         &std::env::current_exe().map_err(|_| BAD)?,
     )
 }
-fn save(p: &Paths, cat: Catalog, key: Option<&SecretString>, exe: &Path) -> R<Summary> {
+fn save(p: &Paths, cat: Catalog, key: Option<(&SecretString, &str)>, exe: &Path) -> R<Summary> {
     let cfg = read(&p.config())?;
     let prev = read(&p.state())?;
     let old_models = read(&p.catalog())?;
@@ -224,6 +231,7 @@ fn save(p: &Paths, cat: Catalog, key: Option<&SecretString>, exe: &Path) -> R<Su
         Profile {
             id: p.id.clone(),
             key: String::new(),
+            api_url: default_base(),
             original: cfg
                 .as_ref()
                 .map(|v| String::from_utf8(v.clone()).map_err(|_| FORMAT))
@@ -239,10 +247,11 @@ fn save(p: &Paths, cat: Catalog, key: Option<&SecretString>, exe: &Path) -> R<Su
     };
     let mut changed_config = false;
     let mut exact = prev.is_none() || cfg.as_deref().map(hash).as_ref() == Some(&pr.installed);
-    if let Some(k) = key {
+    if let Some((k, base)) = key {
+        pr.api_url = catalog::endpoint(base)?;
         pr.key = k.expose_secret().trim().to_owned();
         pr.model = cat.preferred();
-        configure(&mut d, p, &pr.model, exe)?;
+        configure(&mut d, p, &pr.model, exe, &pr.api_url)?;
         changed_config = true;
     } else {
         // A temporary upstream cooldown must not immediately remove working options.
@@ -360,10 +369,26 @@ mod tests {
         save(
             p,
             cat(ids),
-            first.then_some(&token),
+            first.then_some((&token, BASE)),
             Path::new(r"C:\Program Files\CPA\CPA.exe"),
         )
     }
+    #[test]
+    fn custom_endpoint_round_trip_and_legacy_profile() {
+        let (_t, p) = setup();
+        change(&p, &["a"], true).unwrap();
+        let mut old = serde_json::to_value(Profile::decode(&read(&p.state()).unwrap().unwrap(), &p.id).unwrap()).unwrap();
+        old.as_object_mut().unwrap().remove("api_url");
+        assert_eq!(serde_json::from_value::<Profile>(old).unwrap().api_url, BASE);
+        let token = SecretString::new("new-synthetic");
+        save(&p, cat(&["b"]), Some((&token, "https://alt.example/test/v1/")), Path::new(r"C:\CPA.exe")).unwrap();
+        let synced = change(&p, &["b"], false).unwrap();
+        assert_eq!(synced.api_url, "https://alt.example/test/v1");
+        assert!(fs::read_to_string(p.config()).unwrap().contains(&synced.api_url));
+        restore_at(&p).unwrap();
+        assert!(!p.config().exists());
+    }
+
     #[test]
     fn initial_sync_remove_restore() {
         let (_t, p) = setup();

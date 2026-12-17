@@ -9,6 +9,8 @@ mod profile;
 #[cfg(windows)]
 mod storage;
 #[cfg(windows)]
+mod updates;
+#[cfg(windows)]
 pub use desktop::run;
 
 #[cfg(not(windows))]
