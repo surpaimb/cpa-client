@@ -50,8 +50,9 @@ case "$mode" in
    staging=$(mktemp -d "$B/image.XXXXXXXX")
    ditto "$app" "$staging/CPA.app"
    ln -s /Applications "$staging/Applications"
-   dmg="$B/CPA-0.2.2-macos-universal.dmg"
-   hdiutil create -quiet -ov -fs HFS+ -format UDZO -volname 'CPA 0.2.2' -srcfolder "$staging" "$dmg"
+   version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+   dmg="$B/CPA-$version-macos-universal.dmg"
+   hdiutil create -quiet -ov -fs HFS+ -format UDZO -volname "CPA $version" -srcfolder "$staging" "$dmg"
    hdiutil verify -quiet "$dmg"
    shasum -a 256 "$dmg";;
  --test) ./script/test.sh;;

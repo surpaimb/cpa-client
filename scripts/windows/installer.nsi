@@ -1,17 +1,17 @@
 ﻿Unicode True
 !include "MUI2.nsh"
 Name "CPA"
-OutFile "CPA-0.2.2-windows-x64-setup.exe"
+OutFile "CPA-${CPA_VERSION}-windows-x64-setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Aishui CPA"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-BrandingText "CPA 0.2.2"
+BrandingText "CPA ${CPA_VERSION}"
 Icon "icon.ico"
 UninstallIcon "icon.ico"
-VIProductVersion 0.2.2.0
+VIProductVersion ${CPA_VERSION}.0
 VIAddVersionKey ProductName "CPA"
-VIAddVersionKey ProductVersion "0.2.2"
-VIAddVersionKey FileVersion "0.2.2"
+VIAddVersionKey ProductVersion "${CPA_VERSION}"
+VIAddVersionKey FileVersion "${CPA_VERSION}"
 VIAddVersionKey FileDescription "CPA · Windows x64"
 VIAddVersionKey LegalCopyright "Aishui"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\CPA.exe"
@@ -33,7 +33,7 @@ Section
   CreateShortcut "$SMPROGRAMS\CPA.lnk" "$INSTDIR\CPA.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayName" "CPA"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion" "0.2.2"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion" "${CPA_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayIcon" "$INSTDIR\CPA.exe"
 SectionEnd
