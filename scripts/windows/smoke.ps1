@@ -7,6 +7,7 @@ if ((Test-Path $dir) -or (Get-Process CPA -ErrorAction SilentlyContinue)) {
   throw 'Expected a clean runner'
 }
 $env:CODEX_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("cpa-test-" + [guid]::NewGuid()))).FullName
+$env:CLAUDE_CONFIG_DIR = Join-Path $env:CODEX_HOME ".claude"
 $p = Start-Process -FilePath (Resolve-Path $Installer).Path -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Installation failed ($($p.ExitCode))" }
 if (!(Test-Path "$dir\WebView2Loader.dll") -or !(Test-Path $exe)) { throw 'Incomplete installation' }

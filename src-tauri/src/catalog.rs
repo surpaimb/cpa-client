@@ -52,7 +52,7 @@ pub struct Catalog {
     pub visible: Vec<String>,
     pub total: usize,
 }
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 200
         && id
@@ -229,7 +229,7 @@ impl Catalog {
 
 pub const TEMPORARY: &str = "CPA 暂时不可用，请稍后重试";
 pub const NET: &str = "无法连接 CPA，请检查网络后重试";
-async fn get(req: reqwest::RequestBuilder) -> R<Value> {
+pub(crate) async fn get(req: reqwest::RequestBuilder) -> R<Value> {
     let mut r = req.send().await.map_err(|_| NET)?;
     match r.status().as_u16() {
         200 => (),

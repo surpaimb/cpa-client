@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod catalog;
 #[cfg(windows)]
+mod claude;
+#[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
 mod detection;

@@ -37,6 +37,14 @@ pub fn installed() -> bool {
         || has_cli(env::split_paths(&env::var_os("PATH").unwrap_or_default()))
 }
 
+pub fn claude() -> bool {
+    env::split_paths(&env::var_os("PATH").unwrap_or_default())
+        .chain(dirs::home_dir().map(|h| h.join(".local/bin")))
+        .chain(dirs::data_dir().map(|h| h.join("npm")))
+        .filter(|d| d.is_absolute() && !d.to_string_lossy().starts_with(r"\\"))
+        .any(|d| ["claude.exe", "claude.cmd", "claude.bat"].iter().any(|n| d.join(n).is_file()))
+}
+
 #[cfg(test)]
 #[test]
 fn only_executable_locations_count() {

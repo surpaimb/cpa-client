@@ -1,6 +1,6 @@
 [package]
 name = "cpa-cloud-employee-config"
-version = "0.2.5"
+version = "0.2.6"
 description = "Native employee configuration client for CPA Cloud"
 edition.workspace = true
 rust-version.workspace = true

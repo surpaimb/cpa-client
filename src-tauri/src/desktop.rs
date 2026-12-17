@@ -78,9 +78,30 @@ async fn verify(key: SecretString, api_url: String) -> R<Summary> {
     profile::verify(key, &api_url).await
 }
 #[tauri::command]
-async fn apply(key: SecretString, api_url: String) -> R<Summary> {
+async fn apply(key: Option<SecretString>, api_url: String) -> R<Summary> {
+    let key = match key {
+        Some(k) => k,
+        None => {
+            if profile::info()?.configured { return Err("Codex 已配置，请刷新".into()); }
+            crate::claude::saved_key(&api_url)?
+        }
+    };
     profile::update(Some((key, api_url))).await
 }
+#[tauri::command]
+fn claude_status() -> R<Status> { crate::claude::info() }
+#[tauri::command]
+async fn claude_verify(key: SecretString, api_url: String) -> R<Summary> {
+    crate::claude::verify(&key, &api_url).await
+}
+#[tauri::command]
+async fn claude_apply(key: Option<SecretString>, api_url: String) -> R<Summary> {
+    crate::claude::update(Some((key, api_url))).await
+}
+#[tauri::command]
+async fn claude_sync() -> R<Summary> { crate::claude::update(None).await }
+#[tauri::command]
+fn claude_restore() -> R<()> { crate::claude::restore(&Paths::claude()?) }
 #[tauri::command]
 async fn sync_models() -> R<Summary> {
     profile::update(None).await
@@ -104,6 +125,11 @@ fn cli(args: &[String]) -> R<()> {
             io::stdout()
                 .lock()
                 .write_all(key.expose_secret().as_bytes())
+                .map_err(|_| "凭据传递失败".into())
+        }
+        [flag, tag] if flag == "--claude-auth" && pipe(STD_OUTPUT_HANDLE) => {
+            let key = crate::claude::auth(tag)?;
+            io::stdout().lock().write_all(key.expose_secret().as_bytes())
                 .map_err(|_| "凭据传递失败".into())
         }
         [flag] if flag == "--status" => stdout_json(&status()?),
@@ -172,6 +198,20 @@ async fn background(handle: &tauri::AppHandle) {
     if ACTIVE.swap(true, Ordering::AcqRel) {
         return;
     }
+    let app = handle.clone();
+    let claude = tauri::async_runtime::spawn(async move {
+        match claude_status() {
+            Ok(state) if !state.configured => (),
+            Ok(state) if state.warning.is_some() => {
+                let _ = app.emit("claude-paused", state.warning.unwrap());
+            }
+            Err(e) => { let _ = app.emit("claude-paused", e); }
+            Ok(_) => match claude_sync().await {
+                Ok(s) => { let _ = app.emit("claude-synced", s); }
+                Err(e) => { let _ = app.emit("claude-paused", e); }
+            },
+        }
+    });
     for attempt in 0..=RETRIES.len() {
         match refresh_once().await {
             Ok(Some(data)) => {
@@ -193,6 +233,7 @@ async fn background(handle: &tauri::AppHandle) {
             }
         }
     }
+    let _ = claude.await;
     ACTIVE.store(false, Ordering::Release);
 }
 
@@ -226,7 +267,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&open, &sync, &quit])?;
             let _tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("CPA · Codex 模型同步")
+                .tooltip("CPA · 模型同步")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -266,7 +307,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if status().is_ok_and(|s| s.configured) {
+                if status().is_ok_and(|s| s.configured) || claude_status().is_ok_and(|s| s.configured) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -283,6 +324,7 @@ pub fn run() {
             verify,
             apply,
             sync_models,
+            claude_status, claude_verify, claude_apply, claude_sync, claude_restore,
             restore
         ])
         .run(tauri::generate_context!())

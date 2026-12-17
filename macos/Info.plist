@@ -2,19 +2,35 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>CPA</string>
-    <key>CFBundleDisplayName</key><string>CPA</string>
-    <key>CFBundleIdentifier</key><string>ren.aishui.cpa.macos</string>
-    <key>CFBundleExecutable</key><string>CPA</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>25</string>
-    <key>CFBundleShortVersionString</key><string>0.2.5</string>
-    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-    <key>CFBundleLocalizations</key><array><string>zh_CN</string></array>
-    <key>CFBundleIconFile</key><string>CPA.icns</string>
-    <key>LSMinimumSystemVersion</key><string>12.0</string>
-    <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>CFBundleName</key>
+	<string>CPA</string>
+	<key>CFBundleDisplayName</key>
+	<string>CPA</string>
+	<key>CFBundleIdentifier</key>
+	<string>ren.aishui.cpa.macos</string>
+	<key>CFBundleExecutable</key>
+	<string>CPA</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleVersion</key>
+	<string>48</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2.6</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_CN</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh_CN</string>
+	</array>
+	<key>CFBundleIconFile</key>
+	<string>CPA.icns</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
 </dict>
 </plist>

@@ -1,0 +1,266 @@
+//! Claude Code uses the Messages protocol and a separate, encrypted per-directory profile.
+use crate::{
+    catalog::{self, DEFAULT, NET},
+    profile::{self, Status, Summary},
+    storage::{check_path, hash, protect, read, Paths, Target, IO, R},
+};
+use employee_config_core::SecretString;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{path::Path, time::Duration};
+use zeroize::{Zeroize, Zeroizing};
+
+const BAD: &str = "Claude Code 备份无法读取";
+const FORMAT: &str = "无法解析 Claude Code 的 settings.json，未修改配置";
+const CONFLICT: &str = "Claude Code 已有其他认证或配置被修改，已保留原设置";
+const UNSUPPORTED: &str = "未找到支持 Messages 计数接口的模型，未修改配置";
+const ENV: [&str; 5] = ["ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"];
+const AUTH: [&str; 8] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+    "ANTHROPIC_CUSTOM_HEADERS", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"];
+
+#[derive(Serialize, Deserialize)]
+struct Profile {
+    id: String,
+    key: String,
+    original: Option<String>,
+    installed: String,
+    summary: Summary,
+}
+impl Drop for Profile {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.original.zeroize();
+        self.installed.zeroize();
+    }
+}
+
+fn decode(p: &Paths, data: &[u8]) -> R<Profile> {
+    let pr: Profile = serde_json::from_slice(&protect(data, false)?).map_err(|_| BAD)?;
+    if pr.id != p.id { return Err(BAD.into()); }
+    Ok(pr)
+}
+fn load(p: &Paths) -> R<Profile> {
+    decode(p, &read(&p.state())?.ok_or("请先配置 Claude Code")?)
+}
+fn settings(data: Option<&[u8]>) -> R<Value> {
+    let v: Value = serde_json::from_slice(data.unwrap_or(b"{}")).map_err(|_| FORMAT)?;
+    if !v.is_object() || v.get("env").is_some_and(|e| !e.is_object()) {
+        return Err(FORMAT.into());
+    }
+    Ok(v)
+}
+fn check_owned(doc: &Value, saved: Option<&Profile>) -> R<()> {
+    if AUTH.iter().any(|k| doc["env"].get(*k).is_some()) { return Err(CONFLICT.into()); }
+    if let Some(pr) = saved {
+        let prior = settings(Some(pr.installed.as_bytes()))?;
+        if ["apiKeyHelper","model"].iter().any(|k| doc.get(*k) != prior.get(*k))
+            || ENV.iter().any(|k| doc["env"].get(*k) != prior["env"].get(*k)) {
+            return Err(CONFLICT.into());
+        }
+    } else if doc.get("apiKeyHelper").is_some() || doc["env"].get(ENV[0]).is_some() {
+        return Err(CONFLICT.into());
+    }
+    Ok(())
+}
+fn pretty(v: &Value) -> R<String> {
+    serde_json::to_string_pretty(v).map(|s| s + "\n").map_err(|_| FORMAT.into())
+}
+fn scope(p: &Paths, base: &str) -> String {
+    hash(format!("{}\n{base}", p.id).as_bytes())
+}
+fn configure(doc: &mut Value, p: &Paths, s: &Summary, exe: &Path) -> R<()> {
+    let path = exe.to_str().ok_or(IO)?.replace('\\', "/");
+    if !exe.is_absolute() || path.chars().any(|c| c.is_control() || "\"%!$\u{60}".contains(c)) {
+        return Err("请将 CPA 安装到不含特殊字符的路径".into());
+    }
+    let gateway = s.api_url.strip_suffix("/v1").ok_or("Claude Code 接口地址需以 /v1 结尾")?;
+    doc["apiKeyHelper"] = json!(format!("\"{path}\" --claude-auth {}", scope(p, &s.api_url)));
+    doc["model"] = json!(s.model);
+    doc["env"][ENV[0]] = json!(gateway);
+    for name in &ENV[1..] { doc["env"][*name] = json!(s.model); }
+    Ok(())
+}
+
+pub fn info() -> R<Status> {
+    let p = Paths::claude()?;
+    let _guard = p.lock()?;
+    let profile = read(&p.state())?.as_deref().map(|b| decode(&p, b)).transpose()?;
+    let warning = profile.as_ref().and_then(|pr| {
+        read(&p.config()).and_then(|raw| settings(raw.as_deref()))
+            .and_then(|v| check_owned(&v, Some(pr))).err()
+    });
+    Ok(Status { detected: crate::detection::claude(), configured: profile.is_some(),
+        summary: profile.as_ref().map(|pr| pr.summary.clone()), warning })
+}
+pub fn auth(tag: &str) -> R<SecretString> {
+    let p = Paths::claude()?;
+    let pr = load(&p)?;
+    if tag != scope(&p, &pr.summary.api_url) { return Err("请重新启动 Claude Code".into()); }
+    check_owned(&settings(read(&p.config())?.as_deref())?, Some(&pr))?;
+    Ok(SecretString::new(pr.key.clone()))
+}
+pub fn saved_key(base: &str) -> R<SecretString> {
+    let p = Paths::claude()?;
+    auth(&scope(&p, &catalog::endpoint(base)?))
+}
+fn candidates(data: &Value) -> Vec<String> {
+    let mut models = data["data"].as_array().into_iter().flatten()
+        .filter_map(|m| m["id"].as_str()).filter(|id| catalog::valid_id(id))
+        .map(str::to_owned).collect::<Vec<_>>();
+    models.sort();
+    models.dedup();
+    models.reverse();
+    models.sort_by_key(|id| {
+        if id.starts_with("claude-sonnet") { 0 } else if id.starts_with("claude-") { 1 }
+        else if id == DEFAULT { 2 } else { 3 }
+    });
+    models
+}
+
+pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
+    let base = catalog::endpoint(base)?;
+    if !base.ends_with("/v1") { return Err("Claude Code 接口地址需以 /v1 结尾".into()); }
+    let token = key.expose_secret().trim();
+    if token.is_empty() || token.len() > 2048 || !token.bytes().all(|c| c.is_ascii_graphic()) {
+        return Err("请检查 API Key 格式".into());
+    }
+    let client = reqwest::Client::builder().https_only(base.starts_with("https:"))
+        .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15))
+        .build().map_err(|_| NET)?;
+    let data = catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?;
+    let models = candidates(&data);
+    if models.is_empty() { return Err("当前 Key 暂无可用模型".into()); }
+    // A catalog entry alone doesn't prove support for Messages. Never generate billable completions here.
+    for id in models.iter().take(4) {
+        let result = catalog::get(client.post(format!("{base}/messages/count_tokens"))
+            .header("anthropic-version", "2023-06-01").header("x-api-key", token)
+            .json(&json!({"model":id,"messages":[{"role":"user","content":"ok"}]}))).await;
+        match result {
+            Ok(v) if v["input_tokens"].as_u64().is_some() => return Ok(Summary {
+                model: id.clone(), models: vec![id.clone()], api_url: base, total: models.len(),
+                ..Default::default()
+            }),
+            Err(e) if e != "无法获取模型列表，请检查服务状态" => return Err(e),
+            _ => continue,
+        }
+    }
+    Err(UNSUPPORTED.into())
+}
+pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary> {
+    let p = Paths::claude()?;
+    let (old, raw) = {
+        let _guard = p.lock()?;
+        (read(&p.state())?, read(&p.config())?)
+    };
+    let prior = old.as_deref().map(|b| decode(&p, b)).transpose()?;
+    check_owned(&settings(raw.as_deref())?, prior.as_ref())?;
+    let (key, base) = match change {
+        Some((Some(k), url)) => (k, url),
+        Some((None, url)) if prior.is_none() => (profile::saved_key(&catalog::endpoint(&url)?)?, url),
+        Some((None, _)) => return Err("Claude Code 已配置，请刷新".into()),
+        None => {
+            let pr = prior.as_ref().ok_or("请先配置 Claude Code")?;
+            (SecretString::new(pr.key.clone()), pr.summary.api_url.clone())
+        }
+    };
+    let summary = verify(&key, &base).await?;
+    let _guard = p.lock()?;
+    save(&p, old.as_deref(), raw.as_deref(), &key, summary, &std::env::current_exe().map_err(|_| IO)?)
+}
+fn save(p: &Paths, old: Option<&[u8]>, raw: Option<&[u8]>, key: &SecretString,
+        mut summary: Summary, exe: &Path) -> R<Summary> {
+    let prior = old.map(|b| decode(p, b)).transpose()?;
+    let mut doc = settings(raw)?;
+    check_owned(&doc, prior.as_ref())?;
+    configure(&mut doc, p, &summary, exe)?;
+    let installed = pretty(&doc)?;
+    let original = match prior.as_ref() {
+        Some(pr) => pr.original.clone(),
+        None => raw.map(|b| String::from_utf8(b.to_vec()).map_err(|_| FORMAT)).transpose()?,
+    };
+    summary.updated = profile::now();
+    summary.changed = raw != Some(installed.as_bytes()) ||
+        prior.as_ref().is_none_or(|pr| pr.key != key.expose_secret().trim());
+    let pr = Profile { id: p.id.clone(), key: key.expose_secret().trim().to_owned(),
+        original, installed, summary: summary.clone() };
+    let blob = protect(&Zeroizing::new(serde_json::to_vec(&pr).map_err(|_| BAD)?), true)?;
+    check_path(&p.home)?;
+    std::fs::create_dir_all(&p.home).map_err(|_| IO)?;
+    p.commit(&[(Target::State, old, Some(&blob)), (Target::Config, raw, Some(pr.installed.as_bytes()))])?;
+    Ok(summary)
+}
+
+pub fn restore(p: &Paths) -> R<()> {
+    let _guard = p.lock()?;
+    let blob = read(&p.state())?.ok_or(BAD)?;
+    let pr = decode(p, &blob)?;
+    let raw = read(&p.config())?;
+    let mut doc = settings(raw.as_deref())?;
+    check_owned(&doc, Some(&pr))?;
+    let original = pr.original.as_deref().map(str::as_bytes);
+    let before = settings(original)?;
+    for k in ["model", "apiKeyHelper"] {
+        if let Some(v) = before.get(k) { doc[k] = v.clone(); }
+        else { doc.as_object_mut().unwrap().remove(k); }
+    }
+    for k in ENV {
+        if let Some(v) = before["env"].get(k) { doc["env"][k] = v.clone(); }
+        else { doc["env"].as_object_mut().unwrap().remove(k); }
+    }
+    if before.get("env").is_none() && doc["env"] == json!({}) {
+        doc.as_object_mut().unwrap().remove("env");
+    }
+    let merged = pretty(&doc)?;
+    let restored = if doc == before { original } else { Some(merged.as_bytes()) };
+    p.commit(&[(Target::Config, raw.as_deref(), restored), (Target::State, Some(&blob), None)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[test]
+    fn independent_profile_and_restore() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("home");
+        fs::create_dir(&home).unwrap();
+        let base = d.path().join("profiles");
+        let codex = Paths::new(home.clone(), base.clone()).unwrap();
+        let p = Paths::new_claude(home, base).unwrap();
+        assert_ne!(p.dir, codex.dir);
+        fs::write(codex.config(), "untouched").unwrap();
+        let before = br#"{"env":{"OTHER":"1"},"model":"original","permissions":{}}"#;
+        fs::write(p.config(), before).unwrap();
+        let apply = || {
+            let _guard = p.lock()?;
+            let s = Summary { api_url: "https://example.org/abc/v1".into(), model:"claude-test".into(), ..Default::default() };
+            save(&p, read(&p.state())?.as_deref(), read(&p.config())?.as_deref(),
+                &SecretString::new("unit-fixture"), s, Path::new(r"C:\Test App\CPA.exe"))
+        };
+        assert!(apply().unwrap().changed);
+        let text = fs::read_to_string(p.config()).unwrap();
+        assert!(!text.contains("unit-fixture"));
+        assert!(text.contains("https://example.org/abc\""));
+        assert!(!apply().unwrap().changed);
+        fs::write(p.config(), text.replace("claude-test","user")).unwrap();
+        assert!(apply().is_err() && restore(&p).is_err());
+        fs::write(p.config(), &text).unwrap();
+        restore(&p).unwrap();
+        assert_eq!(fs::read(p.config()).unwrap().as_slice(), before);
+        fs::remove_file(p.config()).unwrap();
+        apply().unwrap();
+        restore(&p).unwrap();
+        assert!(!p.config().exists());
+        assert_eq!(fs::read_to_string(codex.config()).unwrap(), "untouched");
+    }
+    #[test]
+    fn reject_existing_credentials_and_bad_settings() {
+        assert!(settings(Some(b"[]")).is_err());
+        assert!(check_owned(&json!({"env":{"ANTHROPIC_API_KEY":"other"}}), None).is_err());
+        assert!(check_owned(&json!({"apiKeyHelper":"external"}), None).is_err());
+        assert_eq!(candidates(&json!({"data":[{"id":"other"},{"id":"claude-sonnet-a"},{"id":"bad id"}]})),
+            vec!["claude-sonnet-a","other"]);
+    }
+}

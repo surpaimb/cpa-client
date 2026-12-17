@@ -55,7 +55,7 @@ _ = copy()?.terminate()
 exit(1)
 SWIFT
 xcrun swiftc "$scratch/check.swift" -o "$scratch/check"
-/usr/bin/open -n --env "CODEX_HOME=$scratch/codex" --env CPA_SMOKE=1 "$installed"
+/usr/bin/open -n --env "CODEX_HOME=$scratch/codex" --env "CLAUDE_CONFIG_DIR=$scratch/claude" --env CPA_SMOKE=1 "$installed"
 "$scratch/check" "$installed"
 test ! -e "$scratch/codex/config.toml"
 echo "macOS $version installation and launch passed"

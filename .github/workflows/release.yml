@@ -14,6 +14,7 @@ on:
       - 'macos/**'
       - 'src/**'
       - 'src-tauri/**'
+      - 'crates/employee-config-core/src/**'
   workflow_dispatch:
     inputs:
       version:
@@ -75,6 +76,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec vitest run src --pool=threads --maxWorkers=1 --no-isolate
+      - run: cargo test --locked --release -p employee-config-core --lib discovery::tests
       - run: cargo test --locked --release -p cpa-cloud-employee-config --lib
       - run: cargo build --locked --release -p cpa-cloud-employee-config
       - name: Create and check NSIS installer

@@ -185,6 +185,20 @@ impl Paths {
             .join("profiles");
         Self::new(root, base)
     }
+    pub fn claude() -> R<Self> {
+        let home = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .filter(|s| !s.is_empty()).map(PathBuf::from)
+            .or_else(|| dirs::home_dir().map(|h| h.join(".claude"))).ok_or(IO)?;
+        let base = dirs::data_local_dir().ok_or(IO)?.join("AishuiCPA/profiles");
+        Self::new_claude(home, base)
+    }
+    pub fn new_claude(home: PathBuf, base: PathBuf) -> R<Self> {
+        let mut p = Self::new(home, base.clone())?;
+        p.id = format!("claude-{}", p.id);
+        p.dir = base.join(&p.id);
+        check_path(&p.dir)?;
+        Ok(p)
+    }
     pub fn new(home: PathBuf, base: PathBuf) -> R<Self> {
         check_path(&home)?;
         let id = hash(home.to_str().ok_or(IO)?.to_lowercase().as_bytes());
@@ -193,7 +207,7 @@ impl Paths {
         Ok(Self { home, dir, id })
     }
     pub fn config(&self) -> PathBuf {
-        self.home.join("config.toml")
+        self.home.join(if self.id.starts_with("claude-") { "settings.json" } else { "config.toml" })
     }
     pub fn catalog(&self) -> PathBuf {
         self.dir.join("models.json")

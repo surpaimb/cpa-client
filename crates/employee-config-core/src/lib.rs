@@ -28,7 +28,7 @@ pub use claude_code::{
 };
 pub use codex::{apply_new_codex, plan_new_codex, CodexPlan, CodexProfile};
 pub use detection::{detect_clients, ClientDetection};
-pub use discovery::{discover_configuration, ClientConfiguration, DiscoveryRequest};
+pub use discovery::ClientConfiguration;
 pub use error::AppError;
 pub use gemini::{apply_new_gemini, plan_new_gemini, GeminiPlan, GeminiProfile};
 pub use grok_build::{apply_new_grok_build, plan_new_grok_build, GrokBuildPlan, GrokBuildProfile};

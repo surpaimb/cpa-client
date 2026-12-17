@@ -71,7 +71,7 @@ impl Profile {
         }
     }
 }
-#[derive(Serialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Summary {
     pub api_url: String,
     pub models: Vec<String>,
@@ -88,7 +88,7 @@ pub struct Status {
     pub summary: Option<Summary>,
     pub warning: Option<String>,
 }
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -185,6 +185,10 @@ pub fn auth(id: &str, expected: Option<&str>) -> R<SecretString> {
     }
     Ok(SecretString::new(profile.key.clone()))
 }
+pub fn saved_key(base: &str) -> R<SecretString> {
+    auth(&Paths::current()?.id, audience(base).as_deref())
+}
+
 pub async fn verify(key: SecretString, base: &str) -> R<Summary> {
     let api_url = catalog::endpoint(base)?;
     let cat = catalog::fetch(&key, &api_url).await?;

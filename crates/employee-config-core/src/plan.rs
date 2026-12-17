@@ -76,21 +76,10 @@ pub(crate) fn transaction_error(tool: &str, error: TransactionError) -> AppError
 }
 
 pub(crate) fn normalize_cpa_base_url(input: &str) -> Result<String, AppError> {
-    let mut url = crate::discovery::discovery_endpoint(input)?;
-    let path = url
-        .path()
-        .trim_end_matches("/client-configuration")
-        .to_owned();
-    url.set_path(&path);
-    Ok(url.to_string().trim_end_matches('/').to_string())
+    Ok(crate::discovery::api_base(input)?.to_string())
 }
 
 pub(crate) fn normalize_cpa_gateway_url(input: &str) -> Result<String, AppError> {
-    let mut url = crate::discovery::discovery_endpoint(input)?;
-    let path = url
-        .path()
-        .trim_end_matches("/v1/client-configuration")
-        .to_owned();
-    url.set_path(if path.is_empty() { "/" } else { &path });
-    Ok(url.to_string().trim_end_matches('/').to_string())
+    let base = normalize_cpa_base_url(input)?;
+    Ok(base.strip_suffix("/v1").unwrap_or(&base).to_string())
 }
