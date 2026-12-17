@@ -53,5 +53,5 @@ SilentInstall silent
 } finally {
   Pop-Location
   if (Test-Path $reg) { Remove-Item -LiteralPath $reg -Recurse }
-  Remove-Item -LiteralPath $work.FullName -Recurse
+  Remove-Item -LiteralPath $work -Recurse
 }

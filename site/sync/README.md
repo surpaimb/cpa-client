@@ -12,7 +12,7 @@ git push origin HEAD:refs/tags/v0.2.3
 
 在 [GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 查看进度。
 
-1. 构建机根据标签更新临时副本的版本。Windows 运行前端和 Rust 测试，构建 x64 NSIS 安装包。macOS 构建双架构应用，检查签名和磁盘映像。
+1. 构建机根据标签更新临时副本的版本。Windows 测试 WebView2 安装逻辑，运行前端和 Rust 测试，构建并静默安装 x64 NSIS 包，等待主界面成功读取启动状态。macOS 构建双架构应用，校验签名和磁盘映像，从 DMG 复制应用并推出映像，检查安装副本的主窗口。两个平台均使用隔离的 Codex 目录。
 2. 两端都成功后，工作流汇总文件并生成 SHA-256 校验清单。发布任务检查标签仍指向构建的提交，向草稿上传附件，核对 GitHub 摘要，通过后发布为 Latest。
 3. 官网定时拉取并校验附件。工作流最多检查 50 次，间隔约 30 秒，确认首页版本、下载链接、校验清单和两个公网安装包的摘要。
 
