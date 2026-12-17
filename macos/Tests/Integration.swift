@@ -66,7 +66,9 @@ import Foundation
     _ = try store.locked { try store.apply(catalog, key: fake, exe: exe, base: custom + "/") }
     try require(try store.status().0?.apiURL == custom, "saved address")
     try require(try save(catalog).info.apiURL == custom, "sync keeps address")
-    try require(try String(contentsOf: config, encoding: .utf8).contains(custom), "provider base")
+    let customConfig = try String(contentsOf: config, encoding: .utf8)
+    try require(customConfig.contains(custom) && customConfig.contains(audience(custom)!), "provider base")
+    try require(audience(baseURL) == nil && audience(custom) != audience(baseURL), "legacy scope")
     _ = try save(catalog, true)
     try require(try store.status().0?.apiURL == baseURL, "switch back")
     try store.restore()

@@ -33,6 +33,12 @@ struct Profile {
     missing: Vec<String>,
 }
 fn default_base() -> String { BASE.to_string() }
+
+// Keep the legacy command for the original gateway. A stale Codex session must
+// not retrieve a credential saved for another gateway before it restarts.
+fn audience(base: &str) -> Option<String> {
+    (base != BASE).then(|| hash(base.as_bytes()))
+}
 impl Drop for Profile {
     fn drop(&mut self) {
         self.key.zeroize();
@@ -125,6 +131,9 @@ fn configure(d: &mut DocumentMut, p: &Paths, model: &str, exe: &Path, base: &str
     let mut args = Array::new();
     args.push("--codex-auth");
     args.push(p.id.as_str());
+    if let Some(tag) = audience(base) {
+        args.push(tag.as_str());
+    }
     auth["args"] = value(args);
     provider["auth"] = Item::Table(auth);
     if !d.contains_key("model_providers") {
@@ -161,7 +170,7 @@ pub fn info() -> R<Status> {
         warning,
     })
 }
-pub fn auth(id: &str) -> R<SecretString> {
+pub fn auth(id: &str, expected: Option<&str>) -> R<SecretString> {
     if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err(BAD.into());
     }
@@ -171,6 +180,9 @@ pub fn auth(id: &str) -> R<SecretString> {
         .join(id)
         .join("profile.dpapi");
     let profile = Profile::decode(&read(&file)?.ok_or(BAD)?, id)?;
+    if audience(&profile.api_url).as_deref() != expected {
+        return Err("接口地址已变化，请重启 Codex".into());
+    }
     Ok(SecretString::new(profile.key.clone()))
 }
 pub async fn verify(key: SecretString, base: &str) -> R<Summary> {
@@ -384,7 +396,11 @@ mod tests {
         save(&p, cat(&["b"]), Some((&token, "https://alt.example/test/v1/")), Path::new(r"C:\CPA.exe")).unwrap();
         let synced = change(&p, &["b"], false).unwrap();
         assert_eq!(synced.api_url, "https://alt.example/test/v1");
-        assert!(fs::read_to_string(p.config()).unwrap().contains(&synced.api_url));
+        let config = fs::read_to_string(p.config()).unwrap();
+        assert!(config.contains(&synced.api_url));
+        assert!(config.contains(&audience(&synced.api_url).unwrap()));
+        assert_eq!(audience(BASE), None);
+        assert_ne!(audience(&synced.api_url), audience("https://other.example/v1"));
         restore_at(&p).unwrap();
         assert!(!p.config().exists());
     }

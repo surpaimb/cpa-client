@@ -6,6 +6,7 @@ import SwiftUI
   @Published var address = baseURL
   @Published var settings = false
   @Published var updateNote = ""
+  @Published var offered: String?
   @Published var checkingUpdate = false
   @Published var installing = false
   @Published var automatic = !UserDefaults.standard.bool(forKey: "disableAutomaticUpdates") {
@@ -45,10 +46,14 @@ import SwiftUI
     defer { checkingUpdate = false }
     do {
       guard let release = try await Updates.available() else {
+        offered = nil
         updateNote = "已是最新版本 v" + Updates.current
         return
       }
+      let confirmed = offered == release.version
+      offered = release.version
       updateNote = "可更新至 v" + release.version
+      if manual && !confirmed { return }
       guard updateIdle, manual ? settings : (automatic && !settings) else { return }
       installing = true
       busy = true
@@ -58,6 +63,7 @@ import SwiftUI
       try await Updates.install(release)
       NSApp.terminate(nil)
     } catch {
+      offered = nil
       updateNote = (error as? Failure)?.message ?? "无法安装更新，请稍后重试。"
       if installing {
         installing = false

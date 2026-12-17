@@ -39,6 +39,7 @@ export default function App(){
   const [automatic,setAutomatic]=useState(()=>localStorage.getItem("cpa.autoUpdate")!=="off");
   const [updateNote,setUpdateNote]=useState("");
   const [checking,setChecking]=useState(false);
+  const [offered,setOffered]=useState<string|null>(null);
   const changedURL=base!==(status?.summary?.api_url??defaultURL);
   const updating=action==="install";
   const dialog=useRef<HTMLDialogElement>(null);
@@ -55,13 +56,14 @@ export default function App(){
     setChecking(true);
     try{
       const {latest,version}=await api.updates();
+      setOffered(latest??null);
       if(!latest){setUpdateNote("已是最新版本 v"+version);return}
       setUpdateNote("可更新至 v"+latest);
-      if(manual ? !canInstall.current : !idle.current)return;
+      if(manual ? (offered!==latest||!canInstall.current) : !idle.current)return;
       setPanel(null);setAction("install");setMessage("正在安装 v"+latest+"，完成后自动重启…");
       try{await api.installUpdate(latest)}
       catch(e){setAction("");setMessage("");setError(msg(e));setUpdateNote(msg(e))}
-    }catch(e){setUpdateNote(msg(e))}
+    }catch(e){setOffered(null);setUpdateNote(msg(e))}
     finally{requesting.current=false;setChecking(false)}
   }
   const canInstall=useRef(false);
@@ -208,8 +210,8 @@ export default function App(){
             const value=e.target.checked;
             localStorage.setItem("cpa.autoUpdate",value?"on":"off");setAutomatic(value)
           }}/> 自动安装更新</label>
-          <button type="button" disabled={checking||busy} onClick={()=>void checkUpdate(true)}>
-            <Icon name="refresh"/>{checking?"检查中…":"检查更新"}</button>
+          <button type="button" disabled={checking||busy||draft!==base||!!(offered&&(key||changedURL))} onClick={()=>void checkUpdate(true)}>
+            <Icon name="refresh"/>{checking?"检查中…":offered?"安装并重启":"检查更新"}</button>
         </div>
         <small role="status">{updateNote||"启动后及每 6 小时检查，空闲时更新并重启。"}</small>
       </div>:panel==="models"?<>

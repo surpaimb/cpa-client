@@ -94,11 +94,14 @@ test("changing gateway clears the previous input and verifies only a fresh key",
 });
 test("update checks use no gateway or credentials",async()=>{
  const u=userEvent.setup();
- vi.mocked(api.updates).mockResolvedValueOnce({version:"0.2.5",latest:"0.3.0"});
+ vi.mocked(api.updates).mockResolvedValue({version:"0.2.5",latest:"0.3.0"});
  vi.mocked(api.installUpdate).mockRejectedValueOnce("签名不匹配");
  render(<App/>);await screen.findByText("已检测到");
  await u.click(screen.getByRole("button",{name:"设置 API URL 和自动更新"}));
  await u.click(screen.getByText("检查更新"));
+ await screen.findByText("可更新至 v0.3.0");
+ expect(api.installUpdate).not.toHaveBeenCalled();
+ await u.click(screen.getByText("安装并重启"));
  await screen.findByText("签名不匹配");
  expect(api.installUpdate).toHaveBeenCalledWith("0.3.0");
  expect(api.apply).not.toHaveBeenCalled();

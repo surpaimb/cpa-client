@@ -98,8 +98,8 @@ fn stdout_json<T: serde::Serialize>(x: &T) -> R<()> {
 }
 fn cli(args: &[String]) -> R<()> {
     match args {
-        [flag, id] if flag == "--codex-auth" && pipe(STD_OUTPUT_HANDLE) => {
-            let key = profile::auth(id)?;
+        [flag, id, tag @ ..] if flag == "--codex-auth" && tag.len() <= 1 && pipe(STD_OUTPUT_HANDLE) => {
+            let key = profile::auth(id, tag.first().map(String::as_str))?;
             // This is the Codex command-auth protocol, never a CLI display option.
             io::stdout()
                 .lock()

@@ -5,9 +5,9 @@ import SwiftUI
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
     if args.first == "--codex-auth" {
-      guard args.count == 2 else { exit(1) }
+      guard args.count == 2 || args.count == 3 else { exit(1) }
       do {
-        try Store.provide(args[1])
+        try Store.provide(args[1], expected: args.count == 3 ? args[2] : nil)
         exit(0)
       } catch {
         FileHandle.standardError.write(Data("CPA 无法提供本机凭据。\n".utf8))

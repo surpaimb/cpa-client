@@ -234,8 +234,8 @@ private struct Preferences: View {
         Toggle("自动安装更新", isOn: $c.automatic)
         Spacer()
         Button { Task { await c.checkUpdate(manual: true) } } label: {
-          Label(c.checkingUpdate ? "检查中…" : "检查更新", systemImage: "arrow.clockwise")
-        }.disabled(c.checkingUpdate || c.busy || draft != c.address)
+          Label(c.checkingUpdate ? "检查中…" : (c.offered == nil ? "检查更新" : "安装并重启"), systemImage: "arrow.clockwise")
+        }.disabled(c.checkingUpdate || c.busy || draft != c.address || (c.offered != nil && !c.updateIdle))
       }
       Text(c.updateNote.isEmpty ? "启动后及每 6 小时检查，空闲时更新并重启。" : c.updateNote)
         .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)

@@ -5,6 +5,10 @@ func quoted(_ s: String) throws -> String {
   String(decoding: try JSONEncoder().encode(s), as: UTF8.self).replacingOccurrences(
     of: "\\/", with: "/")
 }
+// Commands written before API editing was supported are scoped to the default.
+func audience(_ base: String) -> String? {
+  base == baseURL ? nil : digest(Data(base.utf8))
+}
 struct Summary: Codable {
   var model: String
   var visible: [String]
@@ -45,6 +49,7 @@ extension Store {
   }
   func block(_ exe: URL, base: String) throws -> String {
     let command = exe.path
+    let suffix = audience(base).map { ", \"\($0)\"" } ?? ""
     guard !command.hasPrefix("/Volumes/"), !command.contains("/AppTranslocation/") else {
       throw Failure("请先将 CPA 拖到「应用程序」文件夹，从那里打开后再配置。")
     }
@@ -60,7 +65,7 @@ extension Store {
 
       [model_providers.cpa_aishui.auth]
       command = \(try quoted(command))
-      args = ["--codex-auth", "\(id)"]
+      args = ["--codex-auth", "\(id)"\(suffix)]
 
       """
   }
@@ -180,13 +185,14 @@ extension Store {
       ])
     }
   }
-  static func provide(_ id: String) throws {
+  static func provide(_ id: String, expected: String?) throws {
     var st = stat()
     guard fstat(STDOUT_FILENO, &st) == 0, [S_IFIFO, S_IFSOCK].contains(st.st_mode & S_IFMT),
       id.utf8.count == 64, id.allSatisfy({ $0.isASCII && $0.isHexDigit }),
       let data = try contents(root.appendingPathComponent(id).appendingPathComponent("profile.aes"))
     else { throw invalidState }
     let state = try Vault.open(Profile.self, data, tag: "state:" + id)
+    guard audience(state.info.apiURL ?? baseURL) == expected else { throw invalidState }
     try FileHandle.standardOutput.write(contentsOf: Data(state.key.utf8))
   }
 }

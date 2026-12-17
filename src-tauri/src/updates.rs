@@ -1,5 +1,6 @@
 //! Updates have a fixed origin and a separate verification key. No API credentials.
-use crate::storage::{check_path, hash, R};
+use crate::storage::{check_path, hash, Paths, R};
+use tauri::Manager;
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io::{Read, Write}, os::windows::fs::OpenOptionsExt,
@@ -92,7 +93,7 @@ pub async fn check_update() -> R<UpdateInfo> {
     Ok(UpdateInfo { version: CURRENT, latest: available().await?.map(|x| x.version) })
 }
 
-async fn install(version: String) -> R<()> {
+async fn install(version: String) -> R<fs::File> {
     let release = available().await?.ok_or(INVALID)?;
     if version != release.version { return Err("版本已变化，请重新检查更新".into()); }
     let root = dirs::data_local_dir().ok_or(INSTALL)?;
@@ -119,18 +120,22 @@ async fn install(version: String) -> R<()> {
     let mut disk = Vec::new();
     (&mut lock).take(bytes.len() as u64 + 1).read_to_end(&mut disk).map_err(|_| INSTALL)?;
     release.verify_file(&disk)?;
+    // Do not interrupt the background model sync while it commits Codex files.
+    let guard = Paths::current()?.lock()?;
     Command::new(&exe).args(["/S", "/CPAUPDATE"]).current_dir(&dir)
         .spawn().map_err(|_| INSTALL)?;
-    Ok(())
+    Ok(guard)
 }
 
 #[tauri::command]
 pub async fn install_update(app: tauri::AppHandle, version: String) -> R<()> {
     if INSTALLING.swap(true, Ordering::AcqRel) { return Err("正在安装更新".into()); }
-    if let Err(e) = install(version).await {
+    let guard = install(version).await.map_err(|e| {
         INSTALLING.store(false, Ordering::Release);
-        return Err(e);
-    }
+        e
+    })?;
+    // Retain the lock until the event loop has finished exiting.
+    app.manage(guard);
     app.exit(0);
     Ok(())
 }

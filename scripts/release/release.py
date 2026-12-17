@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -81,6 +82,23 @@ def publish(version, paths):
     print(gh("release", "edit", tag, "--repo", mirror.REPO, "--draft=false", "--latest"))
 
 
+def verify_feed(data, version):
+    mac, win = (checksum(DIST / name) for name in mirror.installer_names(version))
+    feed = json.loads(data)
+    signature = bytes.fromhex(feed.pop("signature"))
+    if len(data) > 4096 or len(signature) != 64 or feed != dict(version=version, windows=win, macos=mac):
+        raise ValueError("update feed disagrees with the release")
+    # Verify with the same pinned Ed25519 public key as installed clients.
+    key = "945938fddf84d0ae4f087e4c33f0a821a109cd504640e352f64a34186389836c"
+    with TemporaryDirectory() as folder:
+        pub, body, sig = (Path(folder) / name for name in ("public.der", "body", "signature"))
+        pub.write_bytes(bytes.fromhex("302a300506032b6570032100" + key))
+        body.write_bytes(f"CPA Client update v1\n{version}\n{win}\n{mac}\n".encode("ascii"))
+        sig.write_bytes(signature)
+        subprocess.run(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
+                        "-inkey", pub, "-keyform", "DER", "-in", body, "-sigfile", sig], check=True)
+
+
 def verify_site(version):
     manifest = (DIST / mirror.SUMS).read_bytes()
     names = mirror.installer_names(version)
@@ -91,11 +109,13 @@ def verify_site(version):
             if f"<span>v{version}</span>" in page and all("/downloads/" + n in page for n in names):
                 with urlopen(SITE + "/downloads/SHA256SUMS.txt", timeout=15) as response:
                     if response.read(65536) == manifest:
+                        with urlopen(SITE + "/downloads/update.json", timeout=15) as feed:
+                            verify_feed(feed.read(4097), version)
                         for name in names:
                             with urlopen(SITE + "/downloads/" + name, timeout=90) as stream:
                                 if hashlib.file_digest(stream, "sha256").hexdigest() != checksum(DIST / name):
                                     raise ValueError(f"public checksum mismatch: {name}")
-                        print(f"Verified {SITE} v{version} and both installers")
+                        print(f"Verified {SITE} v{version} with signed update feed and both installers")
                         return
         except (TimeoutError, URLError, ConnectionError) as exc:
             print(f"Waiting for mirror: {type(exc).__name__}")
