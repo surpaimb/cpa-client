@@ -162,6 +162,7 @@ pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary
     };
     let prior = old.as_deref().map(|b| decode(&p, b)).transpose()?;
     check_owned(&settings(raw.as_deref())?, prior.as_ref())?;
+    let syncing = change.is_none();
     let (key, base) = match change {
         Some((Some(k), url)) => (k, url),
         Some((None, url)) if prior.is_none() => (crate::tools::saved_key(&url)?, url),
@@ -173,15 +174,28 @@ pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary
     };
     let summary = verify(&key, &base).await?;
     let _guard = p.lock()?;
-    save(&p, old.as_deref(), raw.as_deref(), &key, summary, &std::env::current_exe().map_err(|_| IO)?)
+    save(&p, old.as_deref(), raw.as_deref(), &key, summary, &std::env::current_exe().map_err(|_| IO)?, syncing)
 }
 fn save(p: &Paths, old: Option<&[u8]>, raw: Option<&[u8]>, key: &SecretString,
-        mut summary: Summary, exe: &Path) -> R<Summary> {
+        mut summary: Summary, exe: &Path, syncing: bool) -> R<Summary> {
     let prior = old.map(|b| decode(p, b)).transpose()?;
     let mut doc = settings(raw)?;
     check_owned(&doc, prior.as_ref())?;
-    configure(&mut doc, p, &summary, exe)?;
-    let installed = pretty(&doc)?;
+    // A second copy of CPA must never take over the installed credential helper
+    // just because the tray performed a catalog refresh on startup.
+    let installed = if syncing {
+        let pr = prior.as_ref().ok_or(BAD)?;
+        if pr.summary.api_url != summary.api_url { return Err(CONFLICT.into()); }
+        if pr.summary.model == summary.model {
+            std::str::from_utf8(raw.ok_or(CONFLICT)?).map_err(|_| FORMAT)?.to_owned()
+        } else {
+            for name in &ENV[1..] { doc["env"][*name] = json!(summary.model); }
+            pretty(&doc)?
+        }
+    } else {
+        configure(&mut doc, p, &summary, exe)?;
+        pretty(&doc)?
+    };
     let original = match prior.as_ref() {
         Some(pr) => pr.original.clone(),
         None => raw.map(|b| String::from_utf8(b.to_vec()).map_err(|_| FORMAT)).transpose()?,
@@ -243,7 +257,7 @@ mod tests {
             let _guard = p.lock()?;
             let s = Summary { api_url: "https://example.org/abc/v1".into(), model:"claude-test".into(), ..Default::default() };
             save(&p, read(&p.state())?.as_deref(), read(&p.config())?.as_deref(),
-                &SecretString::new("unit-fixture"), s, Path::new(r"C:\Test App\CPA.exe"))
+                &SecretString::new("unit-fixture"), s, Path::new(r"C:\Test App\CPA.exe"), false)
         };
         assert!(apply().unwrap().changed);
         let text = fs::read_to_string(p.config()).unwrap();
@@ -254,6 +268,17 @@ mod tests {
         assert_eq!(doc["env"]["OTHER"], "1");
         assert!(text.contains("https://example.org/abc\""));
         assert!(!apply().unwrap().changed);
+        {
+            let _guard = p.lock().unwrap();
+            let state = read(&p.state()).unwrap().unwrap();
+            let raw = format!("{text}\n");
+            fs::write(p.config(), &raw).unwrap();
+            let summary = decode(&p, &state).unwrap().summary.clone();
+            let result = save(&p, Some(&state), Some(raw.as_bytes()),
+                &SecretString::new("unit-fixture"), summary, Path::new(r"C:\Preview\CPA.exe"), true).unwrap();
+            assert!(!result.changed);
+            assert_eq!(fs::read_to_string(p.config()).unwrap(), raw);
+        }
         fs::write(p.config(), text.replace("claude-test","user")).unwrap();
         assert!(apply().is_err() && restore(&p).is_err());
         fs::write(p.config(), &text).unwrap();

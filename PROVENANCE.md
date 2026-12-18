@@ -4,6 +4,10 @@ The independently authored, metadata-only Linux CI environment preflight and
 its fixed distro components are recorded in [preflight/CONTRACT.md](preflight/CONTRACT.md).
 It is not a secret-bearing provider test and adds no application dependency.
 
+The additional OpenCode, OpenClaw and Pi configuration projections are documented
+in [CC Switch adaptations and tool artwork](third_party/cc-switch/ADAPTATIONS.md).
+They use a separate upstream revision from the original core imports below.
+
 Fixed upstream revision: `farion1231/cc-switch@c21106ff20e351d40f412cb51d1f24da177b113d`.
 
 Acquisition: GitHub codeload archive for the exact commit. Downloaded archive SHA-256:

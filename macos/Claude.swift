@@ -171,27 +171,40 @@ struct Claude {
     return try store.locked {
       guard try contents(store.file(.profile)) == old, try contents(store.file(.config)) == raw
       else { throw claudeConflict }
-      return try apply(result, key: token, exe: exe)
+      return try apply(result, key: token, exe: exe, syncing: newKey == nil && !adding)
     }
   }
-  func apply(_ info: Summary, key: String, exe: URL) throws -> ResultInfo {
+  func apply(_ info: Summary, key: String, exe: URL, syncing: Bool = false) throws -> ResultInfo {
     guard let address = info.apiURL, address.hasSuffix("/v1") else { throw badCatalog }
     let old = try contents(store.file(.profile))
     let prior = try old.map(decode)
     let raw = try contents(store.file(.config))
     var doc = try checked(raw, prior)
-    guard !exe.path.hasPrefix("/Volumes/"), !exe.path.contains("/AppTranslocation/"),
-      !exe.path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
-    else { throw Failure("请将 CPA 拖到「应用程序」文件夹再配置。") }
-    let escaped = exe.path.replacingOccurrences(of: "'", with: "'\\''")
-    doc["apiKeyHelper"] = "'\(escaped)' --claude-auth \(scope(address))"
-    // Claude Code removes redundant model overrides on launch. Use a single source.
-    doc.removeValue(forKey: "model")
-    var env = doc["env"] as? Object ?? [:]
-    env[variables[0]] = String(address.dropLast(3))
-    for field in variables.dropFirst() { env[field] = info.model }
-    doc["env"] = env
-    let installed = try encode(doc)
+    let installed: Data
+    if syncing {
+      guard let prior, let raw, prior.info.apiURL == info.apiURL else { throw claudeConflict }
+      if prior.info.model == info.model {
+        installed = raw
+      } else {
+        var env = doc["env"] as? Object ?? [:]
+        for field in variables.dropFirst() { env[field] = info.model }
+        doc["env"] = env
+        installed = try encode(doc)
+      }
+    } else {
+      guard !exe.path.hasPrefix("/Volumes/"), !exe.path.contains("/AppTranslocation/"),
+        !exe.path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+      else { throw Failure("请将 CPA 拖到「应用程序」文件夹再配置。") }
+      let escaped = exe.path.replacingOccurrences(of: "'", with: "'\\''")
+      doc["apiKeyHelper"] = "'\(escaped)' --claude-auth \(scope(address))"
+      // Claude Code removes redundant model overrides on launch. Use a single source.
+      doc.removeValue(forKey: "model")
+      var env = doc["env"] as? Object ?? [:]
+      env[variables[0]] = String(address.dropLast(3))
+      for field in variables.dropFirst() { env[field] = info.model }
+      doc["env"] = env
+      installed = try encode(doc)
+    }
     let profile = ClaudeProfile(
       original: prior == nil ? raw : prior?.original,
       installed: installed, key: key, info: info)

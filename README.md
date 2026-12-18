@@ -38,12 +38,25 @@ CPA 启动时会检查 Codex 和 Claude Code。未检测到的工具可以从「
 
 Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claude`。CPA 通过 `apiKeyHelper` 提供凭据，保留原有权限等无关设置。检测到已有认证助手、网关、认证变量或接管字段被外部修改时会暂停写入。使用自定义目录时，两个应用需使用同一个 `CLAUDE_CONFIG_DIR`。请检查终端及项目中是否存在覆盖用户设置的环境变量。
 
+## 预览版新增 OpenCode、OpenClaw 和 Pi
+
+如果已经接入 Codex 或 Claude Code，保持原地址和折叠的 Key，勾选新工具并点击「一键配置」。即使原来的工具处于勾选状态，本次也只会添加新工具。未检测到的工具可在「更多工具」中选择。CPA 不代装这些工具。
+
+| 工具 | 配置和认证 | 注意事项 |
+| --- | --- | --- |
+| OpenCode 1.x | 在 `~/.config/opencode/opencode.json` 写入供应商和默认模型，配套 `plugins/aishui-cpa.js` 在请求时获取凭据。 | 首次启用插件时，OpenCode 可能需要联网安装其官方插件依赖。已有 JSONC、自定义配置路径或 V2 声明时暂停写入。 |
+| OpenClaw | 在 `~/.openclaw/openclaw.json` 配置默认模型、供应商和本机 `exec` 凭据助手。 | 已有限制模型的白名单时保留原设置并提示检查。请先在本机验证。远程网关无法直接运行本机的凭据助手。 |
+| Pi | 在 `~/.pi/agent/models.json` 合并模型和凭据命令，在同目录的 `settings.json` 设定默认供应商与模型。 | 同步及恢复同时检查两个文件。 |
+
+三个工具分别识别 `XDG_CONFIG_HOME`、`OPENCLAW_STATE_DIR` 和 `PI_CODING_AGENT_DIR`。如有自定义目录，CPA 和对应工具应使用同一设置。配置完成后重启工具并新建会话。工具启动或发送请求时调用已安装的 CPA，退出托盘不影响取用凭据。切换回原服务时在「恢复原配置」中只选要撤销的工具。
+
 ### 网关要求
 
 | 工具 | 所需接口和选模方式 |
 | --- | --- |
 | Codex | 使用 Responses、`GET /v1/models` 和带 `client_version` 的 Codex 模型目录。 |
 | Claude Code | 从 `GET /v1/models` 选出候选，依次尝试最多四个，优先 Sonnet 及其他 Claude 模型。用固定短文本调用 `POST /v1/messages/count_tokens`，将首个通过检查的模型设为默认及三个模型别名。实际对话需要 `POST /v1/messages`。 |
+| OpenCode、OpenClaw、Pi | 从 `GET /v1/models` 同步模型，过滤常见的非聊天模型，优先使用 `gpt-6.3-astra`。对话要求网关支持 `POST /v1/chat/completions` 和流式输出。列表中的每个模型是否可用取决于上游的协议支持。 |
 
 Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉末尾的 `/v1`，保留自定义路径前缀。计数检查不生成模型回复，无法保证上游实际对话一定成功。配置失败时可单独重试该工具。
 
@@ -72,6 +85,6 @@ Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉
 - [macOS 构建与测试](README-macOS.md) · SwiftUI、AppKit 和 C++，入口在 `macos/`。
 - [下载页源码与本地预览](site/) · 静态页面位于 `site/downloads/`，无需构建。
 - [发布新版与自动同步](site/sync/) · 推送 `vX.Y.Z` 标签后，[GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 自动构建两端安装包、发布 Release 并验证官网同步结果。
-- [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE)
+- [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE) · [配置适配和图标来源](third_party/cc-switch/ADAPTATIONS.md)
 
 本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。客户端可以连接兼容的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。

@@ -31,6 +31,8 @@
 ./script/build_and_run.sh --package
 ```
 
+运行 `./script/test_tools.sh` 可在独立临时目录校验五个图标、OpenCode、OpenClaw 和 Pi 的凭据助手、模型同步、冲突保护和恢复。
+
 已安装 Claude Code 时，可运行 `./script/test_claude.sh`，让本机 CLI 读取临时配置并向本机模拟网关发起一次对话。脚本使用随机测试凭据和隔离的配置目录，不使用个人 Key。
 
 产物在 build/ 下。默认 Run 动作会启动本地构建。--verify 用临时 CODEX_HOME 验证启动。--test 读取本机 Codex 自带模型目录并在隔离目录测试，Intel 测试在 Apple 芯片上使用 Rosetta。单独的钥匙串测试使用随机生成的测试条目并在结束时检查清理结果。

@@ -5,7 +5,6 @@ import "./styles.css";
 
 const defaultURL = "https://cpa.aishui.ren/v1";
 const shapes = {
-  sun: "M12 2v20M2 12h20M5 5l14 14M5 19 19 5M3 8l18 8M8 3l8 18M16 3 8 21M3 16l18-8",
   more: "M12 8v8m-4-4h8M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
   down: "m6 9 6 6 6-6",
   settings:
@@ -14,7 +13,6 @@ const shapes = {
   history: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2",
   key: "M14 13a5 5 0 1 0-3-3l-8 8v3h4v-3h3l4-5Zm3-6h.1",
   check: "m5 12 5 5 9-10",
-  box: "m7 8 4 4-4 4m6 0h4M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2",
   close: "M6 6l12 12M18 6 6 18",
   lock: "M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3",
   external: "M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4",

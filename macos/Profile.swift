@@ -141,7 +141,10 @@ extension Store {
     let previous = try old.map(decode)
     if previous == nil && (key == nil || oldModels != nil) { throw conflict }
     let address = try endpoint(key == nil ? (previous?.info.apiURL ?? baseURL) : base)
-    let section = try block(exe, base: address)
+    // Catalog refresh must keep the helper path chosen during explicit setup.
+    let section: String
+    if key == nil, let previous { section = previous.block }
+    else { section = try block(exe, base: address) }
     var state =
       previous
       ?? Profile(
