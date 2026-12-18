@@ -1,10 +1,15 @@
 import { useEffect, useState, useRef } from "react";
+import { version as clientVersion } from "../package.json";
 import * as api from "./api";
 import type { Status, Summary } from "./types";
 import "./styles.css";
 
 const defaultURL = "https://cpa.aishui.ren/v1";
 const shapes = {
+  cycle: "M3.8 10a8.3 8.3 0 0 1 14.5-3.4L21 9m0-6v6h-6m5.2 5a8.3 8.3 0 0 1-14.5 3.4L3 15m0 6v-6h6",
+  latest: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12.4l3 3 6-6.5",
+  upgrade: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16.5v-9m-4 4 4-4 4 4",
+  warning: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7v6m0 4v-.5",
   more: "M12 8v8m-4-4h8M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
   down: "m6 9 6 6 6-6",
   settings:
@@ -73,6 +78,10 @@ export default function App() {
   const [invalid, setInvalid] = useState("");
   const [automatic, setAutomatic] = useState(() => localStorage.getItem("cpa.autoUpdate") !== "off");
   const [updateNote, setUpdateNote] = useState("");
+  const [showVersion, setShowVersion] = useState(false);
+  const [updateFailed, setUpdateFailed] = useState(false);
+  const versionBox = useRef<HTMLDivElement>(null);
+  const versionButton = useRef<HTMLButtonElement>(null);
   const [checking, setChecking] = useState(false);
   const [offered, setOffered] = useState<string | null>(null);
   const installed = tools.filter((t) => states[t].configured);
@@ -106,12 +115,23 @@ export default function App() {
     )
     .filter(Boolean)
     .join("；");
+  const editable = !busy && !key && !changedURL;
   const idle = useRef(false);
-  idle.current = loaded && !busy && !key && !panel && !changedURL && automatic;
+  idle.current = loaded && editable && !panel && !showVersion && automatic;
+  const nextUpdate = useRef(0);
+  const canInstall = useRef({ home: false, settings: false });
+  canInstall.current = {
+    home: showVersion && !panel && editable,
+    settings: panel === "settings" && editable && draft === base,
+  };
   const requesting = useRef(false);
-  async function checkUpdate(manual: boolean) {
-    if (requesting.current || (!manual && !idle.current)) return;
+  async function checkUpdate(source: "auto" | "home" | "settings", confirmed?: string | null) {
+    if (requesting.current || (source === "auto" && !idle.current)) return;
     requesting.current = true;
+    // Count a user-initiated check, too. “Later” must survive the startup timer.
+    nextUpdate.current = Date.now() + 6 * 3600000;
+    if (source === "home") setShowVersion(true);
+    setUpdateFailed(false);
     setChecking(true);
     try {
       const { latest, version } = await api.updates();
@@ -121,7 +141,8 @@ export default function App() {
         return;
       }
       setUpdateNote("可更新至 v" + latest);
-      if (manual ? offered !== latest || !canInstall.current : !idle.current) return;
+      if (source === "auto" ? !idle.current : confirmed !== latest || !canInstall.current[source]) return;
+      setShowVersion(false);
       setPanel(null);
       setAction("install");
       setMessage("正在安装 v" + latest + "，完成后自动重启…");
@@ -135,21 +156,38 @@ export default function App() {
       }
     } catch (e) {
       setOffered(null);
+      setUpdateFailed(true);
       setUpdateNote(msg(e));
     } finally {
       requesting.current = false;
       setChecking(false);
     }
   }
-  const canInstall = useRef(false);
-  canInstall.current = panel === "settings" && !busy && !key && !changedURL && draft === base;
+  function closeVersion() {
+    setShowVersion(false);
+    versionButton.current?.focus();
+  }
+  useEffect(() => {
+    if (!showVersion) return;
+    const outside = (e: Event) => {
+      if (!versionBox.current?.contains(e.target as Node)) setShowVersion(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeVersion();
+    };
+    document.addEventListener("keydown", escape);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [showVersion]);
   useEffect(() => {
     if (!automatic) return;
-    let next = Date.now() + 15000;
     const timer = setInterval(() => {
-      if (Date.now() < next || !idle.current || requesting.current) return;
-      next = Date.now() + 6 * 3600000;
-      void checkUpdate(false);
+      if (Date.now() >= nextUpdate.current) void checkUpdate("auto");
     }, 15000);
     return () => clearInterval(timer);
   }, [automatic]);
@@ -407,7 +445,48 @@ export default function App() {
         </div>
         <div>
           <strong>CPA</strong>
-          <small>Windows 客户端</small>
+          <div className="version-line">
+            Windows 客户端 ·
+            <div className="version-box" ref={versionBox}>
+              <button
+                type="button"
+                ref={versionButton}
+                className="version-button"
+                aria-label={"当前版本 v" + clientVersion + "，检查更新"}
+                title="检查更新"
+                aria-expanded={showVersion}
+                aria-controls={showVersion ? "update-result" : undefined}
+                disabled={!loaded || busy || checking}
+                onClick={() => void checkUpdate("home")}
+              >
+                v{clientVersion}<Icon name="cycle" />
+              </button>
+              {showVersion && (
+                <div className="update-result" id="update-result" role="group" aria-label="版本更新">
+                  <div role="status" className={updateFailed ? "error" : ""}>
+                    <Icon name={checking ? "cycle" : updateFailed ? "warning" : offered ? "upgrade" : "latest"} />
+                    {checking ? "正在检查更新…" : updateFailed ? "无法检查更新" :
+                      offered ? "发现新版本 v" + offered : "已是最新版本"}
+                  </div>
+                  <button type="button" className="update-close" title="关闭" aria-label="关闭" onClick={closeVersion}>
+                    <Icon name="close" />
+                  </button>
+                  {!checking && (updateFailed || offered) && (
+                    <>
+                      <p>{updateFailed ? updateNote : editable ? "安装后 CPA 将自动重启。" : "请先完成或取消当前编辑。"}</p>
+                      <div className="choices">
+                        {offered && <button type="button" onClick={closeVersion}>稍后</button>}
+                        <button type="button" className="confirm" disabled={!!offered && !editable}
+                          onClick={() => void checkUpdate("home", offered)}>
+                          {offered ? "安装并重启" : "重试"}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
         <span className={"badge" + (current && !focusError && !adding ? " good" : "")}>
           <i />
@@ -685,7 +764,7 @@ export default function App() {
               <button
                 type="button"
                 disabled={checking || busy || draft !== base || !!(offered && (key || changedURL))}
-                onClick={() => void checkUpdate(true)}
+                onClick={() => void checkUpdate("settings", offered)}
               >
                 <Icon name="refresh" />
                 {checking ? "检查中…" : offered ? "安装并重启" : "检查更新"}

@@ -93,3 +93,23 @@ main:has(.connection){padding-top:20px;padding-bottom:10px}
 main:has(.connection) .tool-list{max-height:clamp(154px,calc(100vh - 394px),252px)}
 main:not(:has(.connection)) .tool-list{max-height:clamp(102px,calc(100vh - 480px),252px)}
 @media(max-height:610px){main:has(.connection){padding-top:12px}main:has(.connection) .tool-list{max-height:calc(100vh - 372px)}}
+
+.version-line{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;line-height:19px;margin-top:4px;white-space:nowrap}
+.version-box{position:relative;margin:-7px -6px -7px -4px}
+.version-button{font-size:13px;min-height:33px;padding:0 7px;border-radius:7px;color:#006f62;gap:5px;font-weight:600;font-variant-numeric:tabular-nums}
+.version-button svg{width:14px;height:14px;stroke-width:2}
+.version-button:hover:enabled,.version-button[aria-expanded=true]{background:#ddf4ed;color:#005a51}
+.update-result{position:absolute;top:calc(100% + 10px);left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:min(288px,78vw);border:1px solid #c6d9d9;box-shadow:0 3px 9px #1a3a4410,0 14px 36px #183e4933;border-radius:14px;background:white;color:#17343b;white-space:normal;overflow-wrap:anywhere;padding:14px 15px;font-size:13px}
+.update-result:before{content:"";position:absolute;top:-7px;left:calc(50% - 7px);width:12px;height:12px;background:white;border:1px solid #c6d9d9;border-right:0;border-bottom:0;transform:rotate(45deg)}
+.update-result [role=status]{display:flex;align-items:center;gap:9px;min-width:175px;font-weight:600;font-size:14px;padding-right:30px}
+.update-result [role=status] svg{flex:none}
+.update-result [role=status]:not(.error) svg{color:var(--main)}
+.update-close{position:absolute;right:6px;top:6px;color:var(--muted)}
+.update-close svg{width:16px;height:16px}
+.update-result:has(p){width:min(288px,78vw)}
+.update-result p{margin:6px 0 14px 29px;color:#526973}
+.update-result .confirm{height:36px;font-size:13px}
+@media(prefers-reduced-motion:no-preference){
+  .version-button[aria-expanded=true]:disabled+.update-result [role=status] svg{animation:version-spin 1s linear infinite}
+}
+@keyframes version-spin{to{transform:rotate(360deg)}}

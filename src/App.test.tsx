@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { version } from "../package.json";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi, beforeEach } from "vitest";
 import * as api from "./api";
@@ -176,6 +177,76 @@ test("changing gateway clears the previous input and verifies only a fresh key",
   await u.click(screen.getByRole("button", { name: "更换 Key 并配置" }));
   expect(api.apply).toHaveBeenCalledWith("fresh", other);
   await screen.findByText("同步模型");
+});
+const versionButton = () => screen.getByRole("button", { name: "当前版本 v" + version + "，检查更新" });
+test("version is local, repeated manual checks never install, and a changed release requires new consent", async () => {
+  const u = userEvent.setup();
+  vi.mocked(api.updates).mockResolvedValue({ version, latest: "1.0.0" });
+  vi.mocked(api.installUpdate).mockResolvedValueOnce(undefined);
+  render(<App />);
+  await screen.findByText("已检测到");
+  expect(versionButton()).toHaveTextContent("v" + version);
+  expect(api.updates).not.toHaveBeenCalled();
+  versionButton().focus();
+  await u.keyboard("{Enter}");
+  await screen.findByText("发现新版本 v1.0.0");
+  await u.click(screen.getByText("稍后"));
+  expect(versionButton()).toHaveFocus();
+  await u.click(versionButton());
+  await screen.findByText("发现新版本 v1.0.0");
+  vi.mocked(api.updates).mockResolvedValue({ version, latest: "1.0.1" });
+  await u.click(screen.getByText("安装并重启"));
+  await screen.findByText("发现新版本 v1.0.1");
+  expect(api.installUpdate).not.toHaveBeenCalled();
+  await u.click(screen.getByText("安装并重启"));
+  expect(api.installUpdate).toHaveBeenCalledExactlyOnceWith("1.0.1");
+  expect(api.apply).not.toHaveBeenCalled();
+});
+test("failed version checks can retry, keep the current version and close with Escape", async () => {
+  const u = userEvent.setup();
+  vi.mocked(api.updates).mockRejectedValueOnce("网络中断").mockResolvedValueOnce({ version, latest: null });
+  render(<App />);
+  await screen.findByText("已检测到");
+  await u.click(versionButton());
+  await screen.findByText("网络中断");
+  expect(versionButton()).toBeVisible();
+  await u.click(screen.getByText("重试"));
+  await screen.findByText("已是最新版本");
+  await u.keyboard("{Escape}");
+  expect(versionButton()).toHaveAttribute("aria-expanded", "false");
+  expect(api.installUpdate).not.toHaveBeenCalled();
+});
+test("a pending check is single-flight and cannot install over an edited key", async () => {
+  const u = userEvent.setup();
+  let finish!: () => void;
+  vi.mocked(api.updates).mockReturnValueOnce(new Promise((resolve) => {
+    finish = () => resolve({ version, latest: "1.0.0" });
+  }));
+  render(<App />);
+  await screen.findByText("已检测到");
+  await u.type(screen.getByLabelText("API Key"), "fixture");
+  await u.click(versionButton());
+  expect(versionButton()).toBeDisabled();
+  expect(screen.getByText("正在检查更新…")).toBeVisible();
+  await act(async () => finish());
+  expect(screen.getByText("安装并重启")).toBeDisabled();
+  expect(api.updates).toHaveBeenCalledTimes(1);
+  expect(api.installUpdate).not.toHaveBeenCalled();
+});
+test("Later defers startup installation until the next automatic cycle", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(api.updates).mockResolvedValue({ version, latest: "1.0.0" });
+    await act(async () => { render(<App />); });
+    await act(async () => { fireEvent.click(versionButton()); });
+    fireEvent.click(screen.getByText("稍后"));
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(api.installUpdate).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(6 * 3600000); });
+    expect(api.installUpdate).toHaveBeenCalledExactlyOnceWith("1.0.0");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 test("update checks use no gateway or credentials", async () => {
   const u = userEvent.setup();

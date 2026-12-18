@@ -22,6 +22,8 @@ enum Tool: String, CaseIterable, Identifiable {
   @Published var address = baseURL
   @Published var settings = false
   @Published var updateNote = ""
+  @Published var showVersion = false
+  @Published var updateCheckFailed = false
   @Published var offered: String?
   @Published var checkingUpdate = false
   @Published var installing = false
@@ -51,9 +53,14 @@ enum Tool: String, CaseIterable, Identifiable {
   private var updateCycle: Task<Void, Never>?
   @Published var inspecting = false
   var updateIdle: Bool { ready && !busy && input.isEmpty && !changedURL && !inspecting }
-  func checkUpdate(manual: Bool = false) async {
-    guard !checkingUpdate, !installing else { return }
+  private var nextUpdate = Date()
+  enum UpdateSource { case automatic, home, settings }
+  func checkUpdate(_ source: UpdateSource = .automatic, confirmed: String? = nil) async {
+    guard !checkingUpdate, !installing, !busy else { return }
+    // A manual check also counts for this cycle. Respect “Later” at startup.
+    nextUpdate = Date().addingTimeInterval(6 * 3600)
     checkingUpdate = true
+    updateCheckFailed = false
     defer { checkingUpdate = false }
     do {
       guard let release = try await Updates.available() else {
@@ -61,13 +68,17 @@ enum Tool: String, CaseIterable, Identifiable {
         updateNote = "已是最新版本 v" + Updates.current
         return
       }
-      let confirmed = offered == release.version
       offered = release.version
       updateNote = "可更新至 v" + release.version
-      if manual && !confirmed { return }
-      guard updateIdle, manual ? settings : (automatic && !settings) else { return }
+      guard updateIdle else { return }
+      switch source {
+      case .automatic: guard automatic && !settings && !showVersion else { return }
+      case .home: guard showVersion && confirmed == release.version else { return }
+      case .settings: guard settings && confirmed == release.version else { return }
+      }
       installing = true
       busy = true
+      showVersion = false
       settings = false
       failed = false
       message = "正在安装 v" + release.version + "，完成后自动重启…"
@@ -75,7 +86,9 @@ enum Tool: String, CaseIterable, Identifiable {
       NSApp.terminate(nil)
     } catch {
       offered = nil
-      updateNote = (error as? Failure)?.message ?? "无法安装更新，请稍后重试。"
+      updateCheckFailed = !installing
+      updateNote = (error as? Failure)?.message
+        ?? (installing ? "无法安装更新，请稍后重试。" : "请检查网络连接后重试。")
       if installing {
         installing = false
         busy = false
@@ -131,11 +144,9 @@ enum Tool: String, CaseIterable, Identifiable {
     report([])
     if ProcessInfo.processInfo.environment["CPA_SMOKE"] != "1" {
       updateCycle = Task {
-        var next = Date()
         while !Task.isCancelled {
           try? await Task.sleep(nanoseconds: 15_000_000_000)
-          if !Task.isCancelled && automatic && updateIdle && !settings && Date() >= next {
-            next = Date().addingTimeInterval(6 * 3600)
+          if !Task.isCancelled && automatic && updateIdle && !settings && !showVersion && Date() >= nextUpdate {
             await checkUpdate()
           }
         }
@@ -215,7 +226,7 @@ enum Tool: String, CaseIterable, Identifiable {
       if delay > 0 {
         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
       }
-      guard !Task.isCancelled, current, !busy, !settings, !inspecting else { return }
+      guard !Task.isCancelled, current, !busy, !settings, !inspecting, !showVersion else { return }
       targets = await update(targets.filter { summaries[$0] != nil }, token: nil)
     }
   }

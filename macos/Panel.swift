@@ -210,7 +210,10 @@ struct Panel: View {
         ).accessibilityHidden(true)
         VStack(alignment: .leading, spacing: 2) {
           Text("CPA").font(.system(size: 24, weight: .bold, design: .rounded))
-          Text("macOS 客户端").font(.callout).foregroundStyle(.secondary)
+          HStack(spacing: 4) {
+            Text("macOS 客户端 ·").font(.callout).foregroundStyle(.secondary)
+            VersionButton(c: c, tint: teal)
+          }
         }
         Spacer()
         HStack(spacing: 6) {
@@ -356,7 +359,8 @@ private struct Preferences: View {
         Toggle("自动安装更新", isOn: $c.automatic)
         Spacer()
         Button {
-          Task { await c.checkUpdate(manual: true) }
+          let expected = c.offered
+          Task { await c.checkUpdate(.settings, confirmed: expected) }
         } label: {
           Label(
             c.checkingUpdate ? "检查中…" : (c.offered == nil ? "检查更新" : "安装并重启"),
