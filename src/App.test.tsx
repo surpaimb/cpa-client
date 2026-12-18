@@ -14,6 +14,11 @@ const catalog = {
   pending: false,
 };
 vi.mock("./api", () => ({
+  toolStatus: vi.fn(),
+  toolVerify: vi.fn(),
+  toolApply: vi.fn(),
+  toolSync: vi.fn(),
+  toolRestore: vi.fn(),
   claudeStatus: vi.fn(),
   claudeVerify: vi.fn(),
   claudeApply: vi.fn(),
@@ -35,6 +40,13 @@ vi.mock("./api", () => ({
 const claudeCatalog = { ...catalog, models: ["claude-sonnet"], model: "claude-sonnet" };
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.toolStatus).mockResolvedValue({
+    configured: false,
+    detected: false,
+    warning: null,
+    summary: null,
+  });
+  vi.mocked(api.toolApply).mockResolvedValue(catalog);
   vi.mocked(api.claudeStatus).mockResolvedValue({
     configured: false,
     detected: false,
@@ -251,4 +263,20 @@ test("one tool can succeed while another rejects the protocol", async () => {
   await screen.findByText(/已配置 Codex.*计数接口不可用/);
   expect(api.claudeApply).not.toHaveBeenCalled();
   expect(api.apply).toHaveBeenCalledOnce();
+});
+
+test("adds detected tools using the saved connection and leaves both originals alone", async () => {
+  const u = userEvent.setup();
+  const saved = { configured: true, detected: true, summary: catalog, warning: null };
+  vi.mocked(api.status).mockResolvedValueOnce(saved);
+  vi.mocked(api.claudeStatus).mockResolvedValueOnce(saved);
+  vi.mocked(api.toolStatus).mockResolvedValue({ ...saved, configured: false, summary: null });
+  render(<App />);
+  await screen.findByText(/仅新增 3/);
+  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  await u.click(screen.getByText("一键配置"));
+  await waitFor(() => expect(api.toolApply).toHaveBeenCalledTimes(3));
+  for (const t of ["opencode", "openclaw", "pi"])
+    expect(api.toolApply).toHaveBeenCalledWith(t, null, catalog.api_url);
+  for (const fn of [api.apply, api.claudeApply, api.sync, api.claudeSync]) expect(fn).not.toHaveBeenCalled();
 });

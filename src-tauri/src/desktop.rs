@@ -83,7 +83,7 @@ async fn apply(key: Option<SecretString>, api_url: String) -> R<Summary> {
         Some(k) => k,
         None => {
             if profile::info()?.configured { return Err("Codex 已配置，请刷新".into()); }
-            crate::claude::saved_key(&api_url)?
+            crate::tools::saved_key(&api_url)?
         }
     };
     profile::update(Some((key, api_url))).await
@@ -102,6 +102,21 @@ async fn claude_apply(key: Option<SecretString>, api_url: String) -> R<Summary> 
 async fn claude_sync() -> R<Summary> { crate::claude::update(None).await }
 #[tauri::command]
 fn claude_restore() -> R<()> { crate::claude::restore(&Paths::claude()?) }
+#[tauri::command]
+fn tool_status(tool:crate::tools::Tool)->R<Status> {crate::tools::info(tool)}
+#[tauri::command]
+async fn tool_verify(key:SecretString,api_url:String)->R<Summary>{
+    crate::tools::verify(&key,&api_url).await
+}
+#[tauri::command]
+async fn tool_apply(tool:crate::tools::Tool,key:Option<SecretString>,api_url:String)->R<Summary>{
+    crate::tools::update(tool,Some((key,api_url))).await
+}
+#[tauri::command]
+async fn tool_sync(tool:crate::tools::Tool)->R<Summary>{crate::tools::update(tool,None).await}
+#[tauri::command]
+fn tool_restore(tool:crate::tools::Tool)->R<()>{crate::tools::restore(tool)}
+
 #[tauri::command]
 async fn sync_models() -> R<Summary> {
     profile::update(None).await
@@ -132,6 +147,8 @@ fn cli(args: &[String]) -> R<()> {
             io::stdout().lock().write_all(key.expose_secret().as_bytes())
                 .map_err(|_| "凭据传递失败".into())
         }
+        [flag,name,tag] if flag=="--tool-auth" && pipe(STD_OUTPUT_HANDLE)
+            && (name!="openclaw" || pipe(STD_INPUT_HANDLE)) => crate::tools::auth(name,tag),
         [flag] if flag == "--status" => stdout_json(&status()?),
         [flag] if flag == "--restore" => {
             restore()?;
@@ -234,6 +251,20 @@ async fn background(handle: &tauri::AppHandle) {
         }
     }
     let _ = claude.await;
+    for tool in crate::tools::TOOLS {
+        let event = match tool_status(tool) {
+            Ok(state) if !state.configured => continue,
+            Ok(state) => match state.warning {
+                Some(e) => Err(e),
+                None => tool_sync(tool).await,
+            },
+            Err(e) => Err(e),
+        };
+        match event {
+            Ok(s) => { let _ = handle.emit("tool-synced", (tool, s)); }
+            Err(e) => { let _ = handle.emit("tool-paused", (tool, e)); }
+        }
+    }
     ACTIVE.store(false, Ordering::Release);
 }
 
@@ -307,7 +338,8 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if status().is_ok_and(|s| s.configured) || claude_status().is_ok_and(|s| s.configured) {
+                if status().is_ok_and(|s| s.configured) || claude_status().is_ok_and(|s| s.configured)
+                    || crate::tools::TOOLS.into_iter().any(|t|tool_status(t).is_ok_and(|s|s.configured)) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -325,6 +357,7 @@ pub fn run() {
             apply,
             sync_models,
             claude_status, claude_verify, claude_apply, claude_sync, claude_restore,
+            tool_status, tool_verify, tool_apply, tool_sync, tool_restore,
             restore
         ])
         .run(tauri::generate_context!())

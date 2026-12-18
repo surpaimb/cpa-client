@@ -15,6 +15,7 @@ on:
       - 'macos/**'
       - 'src/**'
       - 'src-tauri/**'
+      - 'public/tools/**'
       - 'crates/employee-config-core/src/**'
   workflow_dispatch:
     inputs:

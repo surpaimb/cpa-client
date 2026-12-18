@@ -5,6 +5,8 @@ mod claude;
 #[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
+mod tools;
+#[cfg(windows)]
 mod detection;
 #[cfg(windows)]
 mod profile;

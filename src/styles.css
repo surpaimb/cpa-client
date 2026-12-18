@@ -4,7 +4,7 @@ body,h2{margin:0}
 main{margin:auto;max-width:560px;min-height:100vh;padding:30px clamp(22px,6.6vw,38px) 17px;display:flex;flex-direction:column}
 header,.tool,.input,button,footer,footer span,.catalog span,.badge,.dialog-head,.choices,li{display:flex;align-items:center}
 header{gap:13px;margin-bottom:32px}
-.mark,.tool-icon{display:grid;place-items:center;flex-shrink:0}
+.mark{display:grid;place-items:center;flex-shrink:0}
 .mark{width:49px;height:49px;border-radius:15px;background:linear-gradient(150deg,#139884,#00655e)}
 strong{display:block;font-size:24px;letter-spacing:-.6px;line-height:1.08}
 small{font-size:12px;color:var(--muted);display:block;margin-top:4px}
@@ -28,8 +28,6 @@ button:focus-visible,input:focus-visible{outline:3px solid #6bcab6;outline-offse
 .tools-head svg{width:17px;height:17px}
 .tool{margin-top:9px;gap:13px;padding:14px 16px;border:1px solid var(--line);cursor:pointer;border-radius:13px;font-weight:400}
 .tool.selected{border-color:#56aea0;background:#f1fbf8}
-.tool-icon{background:#1e303b;color:white;border-radius:11px;width:40px;height:40px}
-.tool-icon svg{width:25px;height:25px}
 .tool small{margin-top:0}
 .tool input{width:19px;height:19px;accent-color:var(--main);cursor:pointer;margin:0}
 em{margin-left:auto;font-size:12px;font-style:normal;color:var(--main)}
@@ -74,13 +72,11 @@ header{margin-bottom:21px}
 .connection button:first-child{font-weight:600}
 .connection .endpoint,.key-label .endpoint{margin-left:auto;flex-shrink:1;color:#496773;min-width:36px}
 .connection .endpoint svg{color:var(--main)}
-.tool-list{margin-top:10px;border:1px solid #cddde2;border-radius:12px;overflow:hidden}
-.tool{border:0;border-radius:0;margin:0;gap:12px;padding:9px 15px;min-height:55px}
+.tool-list{margin-top:10px;border:1px solid #cddde2;border-radius:12px;overflow:auto;max-height:clamp(176px,calc(100vh - 365px),256px);scrollbar-width:thin}
+.tool{border:0;border-radius:0;margin:0;gap:12px;padding:7px 15px;min-height:49px}
 .tool+.tool{border-top:1px solid #d4e3e5}
 .tool.selected{background:linear-gradient(115deg,#edf9f6,#e2f7f3)}
 .tool:hover{box-shadow:inset 0 0 0 2px #89cabe}
-.tool-icon{width:36px;height:36px;border-radius:10px}
-.tool-icon.claude{background:linear-gradient(135deg,#ee7e49,#de572c)}
 .catalog{margin:6px 0 9px}
 .primary:enabled{background:linear-gradient(110deg,#099988,#007b6d)}
 .restore-tool{display:flex;align-items:center;gap:10px;min-height:38px;cursor:pointer}
@@ -91,3 +87,5 @@ li.model-section{display:block;font-family:inherit}
 .model-section em{flex:none}
 .message{min-height:50px;overflow-wrap:anywhere}
 @media(max-height:610px){main{padding-top:15px;padding-bottom:9px}.hint{margin-bottom:13px}.message{min-height:42px;padding:8px 0}footer{padding-top:6px}.input{height:44px}}
+.tool-icon{width:30px;height:30px;flex:none;object-fit:contain;color-scheme:light}
+.tool-icon.codex{transform:scale(1.15)}

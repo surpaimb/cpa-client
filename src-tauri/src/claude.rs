@@ -164,7 +164,7 @@ pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary
     check_owned(&settings(raw.as_deref())?, prior.as_ref())?;
     let (key, base) = match change {
         Some((Some(k), url)) => (k, url),
-        Some((None, url)) if prior.is_none() => (profile::saved_key(&catalog::endpoint(&url)?)?, url),
+        Some((None, url)) if prior.is_none() => (crate::tools::saved_key(&url)?, url),
         Some((None, _)) => return Err("Claude Code 已配置，请刷新".into()),
         None => {
             let pr = prior.as_ref().ok_or("请先配置 Claude Code")?;

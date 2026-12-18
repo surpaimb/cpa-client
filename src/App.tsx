@@ -41,15 +41,21 @@ function Icon({ name }: { name: keyof typeof shapes }) {
 const msg = (e: unknown) => (typeof e === "string" ? e : "无法完成操作，请重试");
 const time = (secs: number) =>
   new Date(secs * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const tools = ["codex", "claude"] as const;
+const tools = ["codex", "claude", "opencode", "openclaw", "pi"] as const;
 type Tool = (typeof tools)[number];
-const name = { codex: "Codex", claude: "Claude Code" };
+const name = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", openclaw: "OpenClaw", pi: "Pi" };
+const byTool = <V,>(fn: (t: Tool, i: number) => V) =>
+  Object.fromEntries(tools.map((t, i) => [t, fn(t, i)])) as Record<Tool, V>;
+const statusOf = (t: Tool) =>
+  t === "codex" ? api.status() : t === "claude" ? api.claudeStatus() : api.toolStatus(t);
+const savedBase = (states: Record<Tool, Status>) =>
+  tools.map((t) => states[t].summary?.api_url).find(Boolean) ?? defaultURL;
 const empty: Status = { configured: false, detected: false, summary: null, warning: null };
-const none = { codex: false, claude: false };
+const none = byTool<boolean>(() => false);
 const authError = (e: string) => /Key|认证失败/.test(e);
 
 export default function App() {
-  const [states, setStates] = useState({ codex: empty, claude: empty });
+  const [states, setStates] = useState(() => byTool(() => empty));
   const [loaded, setLoaded] = useState(false);
   const [key, setKey] = useState("");
   const [selected, setSelected] = useState(none);
@@ -73,7 +79,7 @@ export default function App() {
   const [offered, setOffered] = useState<string | null>(null);
   const installed = tools.filter((t) => states[t].configured);
   const configured = installed.length > 0;
-  const savedURL = states.codex.summary?.api_url ?? states.claude.summary?.api_url ?? defaultURL;
+  const savedURL = savedBase(states);
   const changedURL = base !== savedURL;
   const updating = action === "install";
   const dialog = useRef<HTMLDialogElement>(null);
@@ -93,7 +99,7 @@ export default function App() {
       states[t].detected ||
       states[t].configured ||
       selected[t] ||
-      (t === "codex" && !states.claude.detected && !states.claude.configured),
+      (t === "codex" && !tools.some((k) => states[k].detected || states[k].configured)),
   );
   const showAll = more || visible.length === tools.length;
   const focusError = tools
@@ -172,21 +178,18 @@ export default function App() {
     const pairFailed = { ...none };
     async function initialize() {
       if (initialized) return;
-      const pair = await Promise.allSettled([api.status(), api.claudeStatus()]);
+      const pair = await Promise.allSettled(tools.map(statusOf));
       if (!live || initialized) return;
       tools.forEach((t, i) => (pairFailed[t] = pair[i].status === "rejected"));
-      const [codex, claude] = pair.map((r) =>
-        r.status === "fulfilled" ? r.value : { ...empty, warning: msg(r.reason) },
-      );
-      initialized = true;
-      const next = { codex, claude };
-      setStates(next);
-      setBase(codex.summary?.api_url ?? claude.summary?.api_url ?? defaultURL);
-      setSelected({
-        codex: codex.configured || codex.detected,
-        claude: claude.configured || claude.detected,
+      const next = byTool((_, i) => {
+        const r = pair[i];
+        return r.status === "fulfilled" ? r.value : { ...empty, warning: msg(r.reason) };
       });
-      setIssues({ codex: codex.warning ?? "", claude: claude.warning ?? "" });
+      initialized = true;
+      setStates(next);
+      setBase(savedBase(next));
+      setSelected(byTool((t) => next[t].configured || next[t].detected));
+      setIssues(byTool((t) => next[t].warning ?? ""));
       setLoaded(true);
     }
     void initialize();
@@ -215,6 +218,8 @@ export default function App() {
       initialize,
       (s) => synced("claude", s),
       (e) => paused("claude", e),
+      synced,
+      paused,
     );
     return () => {
       live = false;
@@ -232,8 +237,15 @@ export default function App() {
     let live = true;
     setCheckingKey(true);
     const timer = setTimeout(async () => {
+      let shared: Promise<Summary> | undefined;
       const results = await Promise.allSettled(
-        chosen.map((t) => (t === "codex" ? api.verify : api.claudeVerify)(token, base)),
+        chosen.map((t) =>
+          t === "codex"
+            ? api.verify(token, base)
+            : t === "claude"
+              ? api.claudeVerify(token, base)
+              : (shared ??= api.toolVerify(token, base)),
+        ),
       );
       if (!live) return;
       const previews: typeof verified = {},
@@ -260,10 +272,12 @@ export default function App() {
     setAction("detect");
     setMessage("");
     try {
-      const [codex, claude] = await Promise.all([api.detectCodex(), api.claudeStatus()]);
-      setStates((prev) => ({ codex: { ...prev.codex, detected: codex }, claude }));
-      setSelected((prev) => ({ codex: prev.codex || codex, claude: prev.claude || claude.detected }));
-      if (!codex && !claude.detected) setMessage("未检测到 Codex，安装后请重新检测。");
+      const list = await Promise.all(
+        tools.map(async (t) => (t === "codex" ? api.detectCodex() : (await statusOf(t)).detected)),
+      );
+      setStates((prev) => byTool((t, i) => ({ ...prev[t], detected: list[i] })));
+      setSelected((prev) => byTool((t, i) => prev[t] || list[i]));
+      if (!list.some(Boolean)) setMessage("未检测到 Codex，安装后请重新检测。");
     } catch (e) {
       setError(msg(e));
     } finally {
@@ -296,14 +310,18 @@ export default function App() {
     for (const t of targets) {
       try {
         if (restore) {
-          await (t === "codex" ? api.restore : api.claudeRestore)();
+          await (t === "codex" ? api.restore() : t === "claude" ? api.claudeRestore() : api.toolRestore(t));
           next[t] = { ...states[t], configured: false, summary: null, warning: null };
           restart.push(t);
         } else {
           if (token && !verified[t]) throw issues[t] ?? "验证未通过";
           const s = syncing
-            ? await (t === "codex" ? api.sync : api.claudeSync)()
-            : await (t === "codex" ? api.apply : api.claudeApply)(token || null, base);
+            ? await (t === "codex" ? api.sync() : t === "claude" ? api.claudeSync() : api.toolSync(t))
+            : await (t === "codex"
+                ? api.apply(token || null, base)
+                : t === "claude"
+                  ? api.claudeApply(token || null, base)
+                  : api.toolApply(t, token || null, base));
           next[t] = { ...states[t], configured: true, summary: s, warning: null };
           if (s.changed) restart.push(t);
         }
@@ -321,7 +339,7 @@ export default function App() {
     if (successes.length) {
       setKey("");
       setVerified({});
-      setBase(next.codex.summary?.api_url ?? next.claude.summary?.api_url ?? defaultURL);
+      setBase(savedBase(next));
       setExpanded(errors.some(authError));
       if (restore)
         setSelected((prev) => ({ ...prev, ...Object.fromEntries(successes.map((t) => [t, false])) }));
@@ -344,11 +362,13 @@ export default function App() {
     ? "已连接 CPA"
     : "已保存";
   const tip = adding
-    ? "仅新增 " +
-      additions.map((t) => name[t]).join("、") +
-      "，保留 " +
-      installed.map((t) => name[t]).join("、") +
-      " 配置"
+    ? additions.length > 1
+      ? "仅新增 " + additions.length + " 个工具，已有配置保留"
+      : "仅新增 " +
+        additions.map((t) => name[t]).join("、") +
+        "，保留 " +
+        installed.map((t) => name[t]).join("、") +
+        " 配置"
     : configured
       ? "关闭窗口后留在托盘，每 30 分钟同步一次。"
       : "配置前自动备份，可随时恢复。";
@@ -518,9 +538,11 @@ export default function App() {
         <div className="tool-list">
           {(showAll ? tools : visible).map((t) => (
             <label key={t} className={"tool" + (selected[t] ? " selected" : "")}>
-              <span className={"tool-icon " + t}>
-                <Icon name={t === "codex" ? "box" : "sun"} />
-              </span>
+              <img
+                className={"tool-icon " + t}
+                alt=""
+                src={"/tools/" + t + (t === "codex" || t === "claude" ? ".png" : ".svg")}
+              />
               <b>{name[t]}</b>
               <em className={issues[t] ? "error" : ""}>
                 {!loaded
@@ -590,10 +612,7 @@ export default function App() {
         <button
           disabled={!configured || busy}
           onClick={() => {
-            setRestoreSet({
-              codex: installed.length === 1 && states.codex.configured,
-              claude: installed.length === 1 && states.claude.configured,
-            });
+            setRestoreSet(byTool((t) => installed.length === 1 && states[t].configured));
             setPanel("restore");
           }}
         >
@@ -686,7 +705,7 @@ export default function App() {
                     <b>{name[t]}</b>
                     <small>
                       {s.api_url || base} ·{" "}
-                      {t === "codex" ? s.models.length + " 个可选模型" : "自动匹配 · 已通过计数检查"}
+                      {t !== "claude" ? s.models.length + " 个可选模型" : "自动匹配 · 已通过计数检查"}
                     </small>
                     {s.models.map((id) => (
                       <div key={id}>

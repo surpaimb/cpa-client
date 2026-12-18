@@ -207,7 +207,20 @@ impl Paths {
         Ok(Self { home, dir, id })
     }
     pub fn config(&self) -> PathBuf {
-        self.home.join(if self.id.starts_with("claude-") { "settings.json" } else { "config.toml" })
+        self.home.join(match self.id.split('-').next() {
+            Some("claude") => "settings.json",
+            Some("opencode") => "opencode.json",
+            Some("openclaw") => "openclaw.json",
+            Some("pi") => "models.json",
+            _ => "config.toml",
+        })
+    }
+    pub fn companion(&self) -> PathBuf {
+        if self.id.starts_with("opencode-") {
+            self.home.join("plugins/aishui-cpa.js")
+        } else {
+            self.home.join("settings.json")
+        }
     }
     pub fn catalog(&self) -> PathBuf {
         self.dir.join("models.json")
@@ -316,6 +329,7 @@ pub enum Target {
     State,
     Catalog,
     Config,
+    Companion,
 }
 impl Target {
     fn path(self, p: &Paths) -> PathBuf {
@@ -323,6 +337,7 @@ impl Target {
             Self::State => p.state(),
             Self::Catalog => p.catalog(),
             Self::Config => p.config(),
+            Self::Companion => p.companion(),
         }
     }
 }

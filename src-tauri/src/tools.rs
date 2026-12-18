@@ -1,0 +1,660 @@
+//! Tool-specific projections adapted from CC Switch (MIT, Jason Young).
+//! See third_party/cc-switch/{LICENSE,ADAPTATIONS.md}. All writes use CPA's DPAPI journal.
+use crate::{
+    catalog::{self, DEFAULT, NET},
+    profile::{self, Status, Summary},
+    storage::{check_path, hash, protect, read, Paths, Target, IO, R},
+};
+use employee_config_core::SecretString;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+use zeroize::{Zeroize, Zeroizing};
+
+const BAD: &str = "工具的加密备份无法读取";
+const CONFLICT: &str = "检测到已有 CPA 配置或外部修改，已保留原设置";
+const FORMAT: &str = "配置格式不兼容，已保留原文件。请检查 JSON 和配置目录";
+const ID: &str = "aishui-cpa";
+
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Tool {
+    OpenCode,
+    OpenClaw,
+    Pi,
+}
+pub const TOOLS: [Tool; 3] = [Tool::OpenCode, Tool::OpenClaw, Tool::Pi];
+
+fn dir(name: &str) -> Option<PathBuf> {
+    env::var_os(name)
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+}
+impl Tool {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::OpenCode => "opencode",
+            Self::OpenClaw => "openclaw",
+            Self::Pi => "pi",
+        }
+    }
+    fn paths(self) -> R<Paths> {
+        let h = dirs::home_dir().ok_or(IO)?;
+        let home = match self {
+            Self::OpenCode => dir("XDG_CONFIG_HOME")
+                .unwrap_or_else(|| h.join(".config"))
+                .join("opencode"),
+            Self::OpenClaw => dir("OPENCLAW_STATE_DIR").unwrap_or_else(|| h.join(".openclaw")),
+            Self::Pi => dir("PI_CODING_AGENT_DIR").unwrap_or_else(|| h.join(".pi/agent")),
+        };
+        let base = dirs::data_local_dir().ok_or(IO)?.join("AishuiCPA/profiles");
+        self.at(home, base)
+    }
+    fn at(self, home: PathBuf, base: PathBuf) -> R<Paths> {
+        let mut p = Paths::new(home, base.clone())?;
+        p.id = format!("{}-{}", self.name(), p.id);
+        p.dir = base.join(&p.id);
+        check_path(&p.dir)?;
+        Ok(p)
+    }
+    fn detected(self) -> bool {
+        env::split_paths(&env::var_os("PATH").unwrap_or_default())
+            .chain(dirs::home_dir().map(|h| h.join(".local/bin")))
+            .chain(dirs::data_dir().map(|h| h.join("npm")))
+            .filter(|d| d.is_absolute() && !d.to_string_lossy().starts_with(r"\\"))
+            .any(|d| {
+                ["exe", "cmd", "bat", "ps1"]
+                    .iter()
+                    .any(|ext| d.join(format!("{}.{ext}", self.name())).is_file())
+            })
+    }
+    // Only these paths belong to CPA. Defaults may already exist and are backed up.
+    fn fields(self) -> &'static [&'static str] {
+        match self {
+            Self::OpenCode => &["/provider/aishui-cpa", "/model"],
+            Self::OpenClaw => &[
+                "/models/providers/aishui-cpa",
+                "/secrets/providers/aishui-cpa",
+                "/agents/defaults/model",
+            ],
+            Self::Pi => &["/providers/aishui-cpa"],
+        }
+    }
+}
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
+struct Files {
+    config: Option<String>,
+    companion: Option<String>,
+}
+impl Drop for Files {
+    fn drop(&mut self) {
+        self.config.zeroize();
+        self.companion.zeroize();
+    }
+}
+#[derive(Serialize, Deserialize)]
+struct Record {
+    id: String,
+    key: String,
+    summary: Summary,
+    original: Files,
+    installed: Files,
+}
+impl Drop for Record {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
+}
+fn decode(p: &Paths, bytes: &[u8]) -> R<Record> {
+    let rec: Record = serde_json::from_slice(&protect(bytes, false)?).map_err(|_| BAD)?;
+    if rec.id != p.id {
+        return Err(BAD.into());
+    }
+    Ok(rec)
+}
+fn scope(p: &Paths, base: &str) -> String {
+    hash(format!("{}\n{base}", p.id).as_bytes())
+}
+fn text(path: &Path) -> R<Option<String>> {
+    read(path)?
+        .map(|b| String::from_utf8(b).map_err(|_| FORMAT.into()))
+        .transpose()
+}
+fn parse(s: &Option<String>) -> R<Value> {
+    let v: Value =
+        serde_json::from_str(s.as_deref().unwrap_or("{}").trim_start_matches('\u{feff}'))
+            .map_err(|_| FORMAT)?;
+    if !v.is_object() {
+        return Err(FORMAT.into());
+    }
+    Ok(v)
+}
+fn pretty(v: &Value) -> R<String> {
+    serde_json::to_string_pretty(v)
+        .map(|s| s + "\n")
+        .map_err(|_| FORMAT.into())
+}
+fn object(v: &mut Value) -> R<&mut Map<String, Value>> {
+    v.as_object_mut().ok_or_else(|| FORMAT.into())
+}
+fn providers_mut(document: &mut Value) -> R<&mut Map<String, Value>> {
+    let root = object(document)?;
+    let value = root
+        .entry("providers".to_string())
+        .or_insert_with(|| Value::Object(Map::new()));
+    object(value)
+}
+fn section<'a>(v: &'a mut Value, k: &str) -> R<&'a mut Value> {
+    let entry = object(v)?.entry(k.to_owned()).or_insert_with(|| json!({}));
+    if !entry.is_object() {
+        return Err(FORMAT.into());
+    }
+    Ok(entry)
+}
+
+impl Files {
+    fn get(t: Tool, p: &Paths) -> R<Self> {
+        if t == Tool::OpenCode
+            && (p.home.join("opencode.jsonc").exists()
+                || dir("OPENCODE_CONFIG").is_some()
+                || dir("OPENCODE_CONFIG_DIR").is_some())
+            || t == Tool::OpenClaw && dir("OPENCLAW_CONFIG_PATH").is_some_and(|v| v != p.config())
+        {
+            return Err("检测到其他配置路径或 JSONC，请先检查工具设置".into());
+        }
+        Ok(Self {
+            config: text(&p.config())?,
+            companion: if t == Tool::OpenClaw {
+                None
+            } else {
+                text(&p.companion())?
+            },
+        })
+    }
+    fn validate(&self, t: Tool, prior: Option<&Record>) -> R<()> {
+        let doc = parse(&self.config)?;
+        if t == Tool::OpenCode && doc.get("providers").is_some() {
+            return Err("已有 OpenCode V2 格式配置，已保留原文件".into());
+        }
+        if t == Tool::OpenClaw
+            && doc
+                .pointer("/agents/defaults/models")
+                .is_some_and(|v| v.as_object().is_none_or(|o| !o.is_empty()))
+        {
+            return Err("OpenClaw 已限制可选模型，已保留原白名单".into());
+        }
+        if let Some(pr) = prior {
+            let old = parse(&pr.installed.config)?;
+            if t.fields().iter().any(|k| doc.pointer(k) != old.pointer(k)) {
+                return Err(CONFLICT.into());
+            }
+            if t == Tool::Pi {
+                let prefs = parse(&self.companion)?;
+                let prev = parse(&pr.installed.companion)?;
+                if ["defaultProvider", "defaultModel"]
+                    .iter()
+                    .any(|k| prefs.get(*k) != prev.get(*k))
+                {
+                    return Err(CONFLICT.into());
+                }
+            } else if self.companion != pr.installed.companion {
+                return Err(CONFLICT.into());
+            }
+        } else if doc.pointer(t.fields()[0]).is_some()
+            || t == Tool::OpenClaw && doc.pointer(t.fields()[1]).is_some()
+            || t == Tool::OpenCode && self.companion.is_some()
+        {
+            return Err(CONFLICT.into());
+        }
+        Ok(())
+    }
+    fn project(&self, t: Tool, p: &Paths, s: &Summary, exe: &Path) -> R<Self> {
+        let path = exe.to_str().ok_or(IO)?;
+        if !exe.is_absolute()
+            || path
+                .chars()
+                .any(|c| c.is_control() || "\"%!$&|<>^\u{60}".contains(c))
+        {
+            return Err("请将 CPA 安装到不含特殊字符的目录".into());
+        }
+        let tag = scope(p, &s.api_url);
+        let model = format!("{ID}/{}", s.model);
+        let models = s
+            .models
+            .iter()
+            .map(|id| json!({"id":id,"name":id}))
+            .collect::<Vec<_>>();
+        let mut doc = parse(&self.config)?;
+        let companion = match t {
+            Tool::OpenCode => {
+                let rows = s
+                    .models
+                    .iter()
+                    .map(|id| (id.clone(), json!({"name":id})))
+                    .collect::<Map<_, _>>();
+                let config = json!({"name":"CPA","npm":"@ai-sdk/openai-compatible",
+                    "options":{"baseURL":s.api_url},"models":rows});
+                section(&mut doc, "provider")?[ID] = config;
+                doc["model"] = json!(model);
+                let args = json!([path, tag, s.api_url]);
+                Some(format!(
+                    "const [exe, tag, endpoint] = {args};\n{}",
+                    include_str!("opencode.js")
+                ))
+            }
+            Tool::OpenClaw => {
+                let provider_config = json!({"baseUrl":s.api_url,"api":"openai-completions",
+                    "apiKey":{"source":"exec","provider":ID,"id":"client"},"models":models});
+                let root = object(&mut doc)?;
+                let models = root
+                    .entry("models".to_string())
+                    .or_insert_with(|| json!({"mode":"merge","providers":{}}));
+                providers_mut(models)?.insert(ID.to_string(), provider_config);
+                providers_mut(section(&mut doc,"secrets")?)?.insert(ID.to_string(),json!({
+                    "source":"exec","command":path,"args":["--tool-auth","openclaw",tag],
+                    "passEnv":["USERPROFILE","LOCALAPPDATA","APPDATA","SystemRoot","OPENCLAW_STATE_DIR","OPENCLAW_CONFIG_PATH"],
+                    "jsonOnly":true
+                }));
+                let defaults = section(section(&mut doc, "agents")?, "defaults")?;
+                let mut choice = defaults
+                    .get("model")
+                    .filter(|v| v.is_object())
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                choice["primary"] = json!(model);
+                defaults["model"] = choice;
+                None
+            }
+            Tool::Pi => {
+                let cmd = format!("!\"{}\" --tool-auth pi {tag}", path.replace('\\', "/"));
+                providers_mut(&mut doc)?.insert(ID.to_owned(),json!({"baseUrl":s.api_url,"api":"openai-completions","apiKey":cmd,"models":models}));
+                let mut prefs = parse(&self.companion)?;
+                prefs["defaultProvider"] = json!(ID);
+                prefs["defaultModel"] = json!(s.model);
+                Some(pretty(&prefs)?)
+            }
+        };
+        Ok(Self {
+            config: Some(pretty(&doc)?),
+            companion,
+        })
+    }
+    fn restore(&self, t: Tool, original: &Files) -> R<Files> {
+        let mut config = undo(&self.config, &original.config, t.fields())?;
+        if t == Tool::OpenClaw && parse(&original.config)?.get("models").is_none() {
+            let mut v = parse(&config)?;
+            if v["models"] == json!({"mode":"merge"}) {
+                object(&mut v)?.remove("models");
+                config = if v == parse(&original.config)? {
+                    original.config.clone()
+                } else {
+                    Some(pretty(&v)?)
+                };
+            }
+        }
+        let companion = if t == Tool::Pi {
+            undo(
+                &self.companion,
+                &original.companion,
+                &["/defaultProvider", "/defaultModel"],
+            )?
+        } else {
+            original.companion.clone()
+        };
+        Ok(Files { config, companion })
+    }
+    fn commit(
+        &self,
+        t: Tool,
+        p: &Paths,
+        old: Option<&[u8]>,
+        new: Option<&[u8]>,
+        next: &Files,
+    ) -> R<()> {
+        let mut parts = vec![(
+            Target::Config,
+            self.config.as_deref().map(str::as_bytes),
+            next.config.as_deref().map(str::as_bytes),
+        )];
+        if t != Tool::OpenClaw {
+            parts.push((
+                Target::Companion,
+                self.companion.as_deref().map(str::as_bytes),
+                next.companion.as_deref().map(str::as_bytes),
+            ));
+        }
+        parts.push((Target::State, old, new));
+        p.commit(&parts)
+    }
+}
+// Remove empty parent objects only when CPA created them, preserving unrelated edits.
+fn undo(now: &Option<String>, old: &Option<String>, fields: &[&str]) -> R<Option<String>> {
+    let mut doc = parse(now)?;
+    let before = parse(old)?;
+    for &field in fields {
+        if let Some(value) = before.pointer(field) {
+            *doc.pointer_mut(field).ok_or(CONFLICT)? = value.clone();
+        } else {
+            let mut path = field;
+            while let Some((parent, leaf)) = path.rsplit_once('/') {
+                let group = object(doc.pointer_mut(parent).ok_or(CONFLICT)?)?;
+                group.remove(leaf);
+                if !group.is_empty() || before.pointer(parent).is_some() {
+                    break;
+                }
+                path = parent;
+            }
+        }
+    }
+    if doc == before {
+        Ok(old.clone())
+    } else {
+        Ok(Some(pretty(&doc)?))
+    }
+}
+
+pub fn info(t: Tool) -> R<Status> {
+    let p = t.paths()?;
+    let _guard = p.lock()?;
+    let rec = read(&p.state())?
+        .as_deref()
+        .map(|b| decode(&p, b))
+        .transpose()?;
+    let warning = rec
+        .as_ref()
+        .and_then(|r| Files::get(t, &p).and_then(|f| f.validate(t, Some(r))).err());
+    Ok(Status {
+        detected: t.detected(),
+        configured: rec.is_some(),
+        summary: rec.as_ref().map(|r| r.summary.clone()),
+        warning,
+    })
+}
+
+fn credential(t: Tool, tag: &str) -> R<SecretString> {
+    let p = t.paths()?;
+    let _guard = p.lock()?;
+    let rec = decode(&p, &read(&p.state())?.ok_or(BAD)?)?;
+    if tag != scope(&p, &rec.summary.api_url) {
+        return Err(CONFLICT.into());
+    }
+    Files::get(t, &p)?.validate(t, Some(&rec))?;
+    Ok(SecretString::new(rec.key.clone()))
+}
+pub fn auth(name: &str, tag: &str) -> R<()> {
+    use std::io::{self, Read, Write};
+    let t = TOOLS.into_iter().find(|t| t.name() == name).ok_or(BAD)?;
+    if t == Tool::OpenClaw {
+        let req: Value = serde_json::from_reader(io::stdin().lock().take(4096)).map_err(|_| BAD)?;
+        if req["protocolVersion"] != 1 || req["provider"] != ID || req["ids"] != json!(["client"]) {
+            return Err(BAD.into());
+        }
+    }
+    let key = credential(t, tag)?;
+    let mut out = io::stdout().lock();
+    if t == Tool::OpenClaw {
+        out.write_all(br#"{"protocolVersion":1,"values":{"client":"#)
+            .map_err(|_| IO)?;
+        serde_json::to_writer(&mut out, key.expose_secret()).map_err(|_| IO)?;
+        out.write_all(b"}}\n").map_err(|_| IO)?;
+    } else {
+        out.write_all(key.expose_secret().as_bytes())
+            .map_err(|_| IO)?;
+    }
+    Ok(())
+}
+pub fn saved_key(base: &str) -> R<SecretString> {
+    let url = catalog::endpoint(base)?;
+    if let Ok(key) = profile::saved_key(&url) {
+        return Ok(key);
+    }
+    if let Ok(key) = crate::claude::saved_key(&url) {
+        return Ok(key);
+    }
+    for t in TOOLS {
+        if let Ok(p) = t.paths() {
+            if let Ok(k) = credential(t, &scope(&p, &url)) {
+                return Ok(k);
+            }
+        }
+    }
+    Err("当前地址没有可复用的 Key，请重新输入".into())
+}
+
+fn select(data: Value, api_url: String) -> R<Summary> {
+    let rows = data["data"]
+        .as_array()
+        .filter(|a| a.len() <= 4096)
+        .ok_or(FORMAT)?;
+    let mut models = rows
+        .iter()
+        .filter_map(|m| m["id"].as_str())
+        .filter(|id| {
+            let name = id.to_ascii_lowercase();
+            catalog::valid_id(id)
+                && !["__proto__", "prototype", "constructor"].contains(id)
+                && ![
+                    "embedding",
+                    "rerank",
+                    "whisper",
+                    "tts-",
+                    "audio",
+                    "realtime",
+                    "image",
+                    "moderation",
+                    "transcribe",
+                    "dall-e",
+                    "sora-",
+                ]
+                .iter()
+                .any(|v| name.contains(v))
+        })
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    models.sort();
+    models.dedup();
+    let model = models
+        .iter()
+        .find(|id| id.as_str() == DEFAULT)
+        .or_else(|| models.first())
+        .ok_or("当前 Key 暂无可用文本模型")?
+        .clone();
+    Ok(Summary {
+        api_url,
+        model,
+        models,
+        total: rows.len(),
+        ..Default::default()
+    })
+}
+pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
+    let base = catalog::endpoint(base)?;
+    let token = key.expose_secret().trim();
+    if token.is_empty() || token.len() > 2048 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("请检查 API Key 格式".into());
+    }
+    let client = reqwest::Client::builder()
+        .https_only(base.starts_with("https:"))
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|_| NET)?;
+    select(
+        catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?,
+        base,
+    )
+}
+
+pub async fn update(t: Tool, change: Option<(Option<SecretString>, String)>) -> R<Summary> {
+    let p = t.paths()?;
+    let (old, files) = {
+        let _guard = p.lock()?;
+        (read(&p.state())?, Files::get(t, &p)?)
+    };
+    let prior = old.as_deref().map(|b| decode(&p, b)).transpose()?;
+    files.validate(t, prior.as_ref())?;
+    let (key, base) = match change {
+        Some((Some(key), base)) => (key, base),
+        Some((None, base)) if prior.is_none() => (saved_key(&base)?, base),
+        Some((None, _)) => return Err("已配置，请刷新再试".into()),
+        None => {
+            let pr = prior.as_ref().ok_or("请先配置工具")?;
+            (
+                SecretString::new(pr.key.clone()),
+                pr.summary.api_url.clone(),
+            )
+        }
+    };
+    let summary = verify(&key, &base).await?;
+    let _guard = p.lock()?;
+    save(
+        t,
+        &p,
+        old.as_deref(),
+        &files,
+        &key,
+        summary,
+        &env::current_exe().map_err(|_| IO)?,
+    )
+}
+fn save(
+    t: Tool,
+    p: &Paths,
+    old: Option<&[u8]>,
+    files: &Files,
+    key: &SecretString,
+    mut summary: Summary,
+    exe: &Path,
+) -> R<Summary> {
+    let prior = old.map(|b| decode(p, b)).transpose()?;
+    files.validate(t, prior.as_ref())?;
+    let installed = files.project(t, p, &summary, exe)?;
+    let original = prior
+        .as_ref()
+        .map(|r| r.original.clone())
+        .unwrap_or_else(|| files.clone());
+    summary.updated = profile::now();
+    summary.changed = files != &installed
+        || prior
+            .as_ref()
+            .is_none_or(|r| r.key != key.expose_secret().trim());
+    let rec = Record {
+        id: p.id.clone(),
+        key: key.expose_secret().trim().to_owned(),
+        summary: summary.clone(),
+        original,
+        installed,
+    };
+    let blob = protect(
+        &Zeroizing::new(serde_json::to_vec(&rec).map_err(|_| BAD)?),
+        true,
+    )?;
+    let folder = if t == Tool::OpenCode {
+        p.home.join("plugins")
+    } else {
+        p.home.clone()
+    };
+    check_path(&folder)?;
+    fs::create_dir_all(&folder).map_err(|_| IO)?;
+    if Files::get(t, p)? != *files {
+        return Err(CONFLICT.into());
+    }
+    files.commit(t, p, old, Some(&blob), &rec.installed)?;
+    Ok(summary)
+}
+pub fn restore(t: Tool) -> R<()> {
+    restore_at(t, &t.paths()?)
+}
+fn restore_at(t: Tool, p: &Paths) -> R<()> {
+    let _guard = p.lock()?;
+    let old = read(&p.state())?.ok_or(BAD)?;
+    let rec = decode(p, &old)?;
+    let current = Files::get(t, p)?;
+    current.validate(t, Some(&rec))?;
+    let after = current.restore(t, &rec.original)?;
+    current.commit(t, p, Some(&old), None, &after)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn projection_sync_conflict_and_restore() {
+        for t in TOOLS {
+            for existing in [false, true] {
+                let root = tempfile::tempdir().unwrap();
+                let p = t
+                    .at(root.path().join("user"), root.path().join("state"))
+                    .unwrap();
+                let exe = root.path().join("CPA Test/CPA.exe");
+                let key = SecretString::new("test-only-no-credential");
+                if existing {
+                    fs::create_dir_all(&p.home).unwrap();
+                    fs::write(p.config(), "{\"other\":true}  \n").unwrap();
+                    if t == Tool::Pi {
+                        fs::write(
+                            p.companion(),
+                            "{\"defaultProvider\":\"other\",\"theme\":\"light\"}",
+                        )
+                        .unwrap()
+                    }
+                }
+                let before = Files::get(t, &p).unwrap();
+                let mut s = select(
+                    json!({"data":[{"id":"gpt-image-1"},{"id":"b"},{"id":DEFAULT},{"id":"b"}]}),
+                    catalog::BASE.into(),
+                )
+                .unwrap();
+                assert_eq!(s.models.len(), 2);
+                assert_eq!(s.model, DEFAULT);
+                save(t, &p, None, &before, &key, s.clone(), &exe).unwrap();
+                let files = Files::get(t, &p).unwrap();
+                assert!(!files.config.as_ref().unwrap().contains("test-only"));
+                assert!(!files
+                    .companion
+                    .as_deref()
+                    .unwrap_or("")
+                    .contains("test-only"));
+                if existing {
+                    assert_eq!(parse(&files.config).unwrap()["other"], true)
+                }
+                s.model = "b".into();
+                s.models = vec!["b".into()];
+                save(
+                    t,
+                    &p,
+                    read(&p.state()).unwrap().as_deref(),
+                    &files,
+                    &key,
+                    s,
+                    &exe,
+                )
+                .unwrap();
+                let changed = Files::get(t, &p).unwrap();
+                assert!(changed != files);
+                fs::write(p.config(), "{}").unwrap();
+                assert!(restore_at(t, &p).is_err());
+                assert_eq!(text(&p.config()).unwrap().as_deref(), Some("{}"));
+                fs::write(p.config(), changed.config.as_ref().unwrap()).unwrap();
+                restore_at(t, &p).unwrap();
+                assert!(Files::get(t, &p).unwrap() == before);
+                assert!(!p.state().exists());
+            }
+        }
+    }
+    #[test]
+    fn unrelated_edits_survive_restore() {
+        let config = Some(
+            r#"{"provider":{"aishui-cpa":{},"other":{}},"model":"cpa","theme":"x"}"#.to_owned(),
+        );
+        let out = undo(&config, &None, Tool::OpenCode.fields()).unwrap();
+        assert_eq!(
+            parse(&out).unwrap(),
+            json!({"provider":{"other":{}},"theme":"x"})
+        )
+    }
+}

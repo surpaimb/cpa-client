@@ -58,9 +58,9 @@ h1{font-size:24px;line-height:1.1;letter-spacing:-.65px}
 .head h2{font-size:14px;font-weight:650;flex:1}
 .head button:not(.icon){font-weight:550;color:var(--teal);gap:8px;padding:0 8px}
 .head .icon{width:36px}
-.list{border-radius:12px;border:1px solid #cedde1;overflow:auto;max-height:222px;overscroll-behavior:contain;scrollbar-width:thin}
+.list{border-radius:12px;border:1px solid #cedde1;overflow:auto;max-height:260px;overscroll-behavior:contain;scrollbar-width:thin}
 .list:focus-within{border-color:#7ab8b1}
-.row{min-height:55px;gap:12px;padding:7px 16px;cursor:pointer;position:relative}
+.row{min-height:49px;gap:12px;padding:7px 16px;cursor:pointer;position:relative}
 .row+.row{border-top:1px solid #d4e3e5}
 .row:has(input:checked){background:linear-gradient(110deg,#edf9f6,#e2f7f3)}
 .row:has(input:focus-visible){box-shadow:inset 0 0 0 2px #3885d4}
@@ -183,17 +183,12 @@ $('reset').innerHTML=icon('reset');
 $('refresh').innerHTML=icon('refresh');
 $('backup').innerHTML=icon('shield')+'自动备份';
 $('restore').innerHTML=icon('reset')+'恢复原配置';
-const tools=['Codex','Claude Code','Gemini CLI','OpenCode','OpenClaw','Hermes Agent','Grok Build','Pi','MiniMax Code','Claude Desktop','Kimi Code','DeepSeek Harness','Antigravity','Oh My Pi','GitHub Copilot CLI','WorkBuddy','CodeBuddy CLI','ZCode','Qoder CLI'];
-const labels=['','','','OC','CL','H','G','Pi','M','CD','K','DS','A','OP','GH','W','CB','Z','Q'];
-const modelNames=['gpt-6.3-astra','Claude Sonnet','Gemini Pro','GPT','GPT','GPT','GPT','GPT','GPT'];
+const tools=['Codex','Claude Code','OpenCode','OpenClaw','Pi'];
+const marks=['codex.png','claude.png','opencode.svg','openclaw.svg','pi.svg'];
+const modelNames=tools.map(()=>'gpt-6.3-astra');
 const urls=['https://cpa.aishui.ren/v1','https://gateway.example/v1'];
 function mark(i){
- const key=['codex','claude','gemini'][i]||'';
- let inner=labels[i];
- if(i===0)inner=icon('codex');
- if(i===1)inner='<svg viewBox="0 0 24 24" style="stroke-width:2.2" aria-hidden="true">'+[0,30,60,90,120,150].map(a=>'<path d="M12 1.5v21" transform="rotate('+a+' 12 12)"/>').join('')+'</svg>';
- if(i===2)inner='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill="white" stroke="none" d="M12 0Q13.6 10.2 24 12 13.8 13.7 12 24 10.2 13.7 0 12 10.2 10.1 12 0Z"/></svg>';
- return '<span class="mark '+key+'" aria-hidden="true">'+inner+'</span>';
+ return '<img width="30" height="30" style="object-fit:contain" alt="" src="../../public/tools/'+marks[i]+'">';
 }
 let configured,selected,detected,expanded,auth,haveKey,endpoint,savedEndpoint,changed,notice,conflicts,timer,automatic=true;
 const ids=tools.map((_,i)=>i);
@@ -204,19 +199,19 @@ function reset(){
  clearTimeout(timer);
  if($('dialog').open)$('dialog').close();
  const s=$('scenario').value;
- configured=new Set(s==='start'?[]:[0]);
- selected=new Set(s==='add'||s==='conflict'?[0,1]:[0]);
- detected=new Set([0,1,2]);
+ configured=new Set(s==='start'?[]:[0,1]);
+ selected=new Set(s==='start'?[0]:s==='add'||s==='conflict'?ids:[0,1]);
+ detected=new Set(s==="start"?[0,1]:[0,1,2,3]);
  expanded=s==='start'||s==='error';
  haveKey=s!=='start';changed=false;
  auth=s==='start'?'none':s==='error'?'error':s==='saved'?'saved':'ok';
  endpoint=savedEndpoint=0;automatic=true;notice='';
- conflicts=new Set(s==='conflict'?[1]:[]);
+ conflicts=new Set(s==='conflict'?[2]:[]);
  render();
  if(auth==='saved')timer=setTimeout(()=>{if(auth==='saved'){auth='ok';render()}},2800);
 }
 function row(i,mode,set,status){
- const blocked=mode==='more'&&i>=9;
+ const blocked=false;
  const conflict=conflicts.has(i)&&mode!=='restore';
  const label=status||(conflict?'配置冲突':configured.has(i)?'已配置':detected.has(i)?'已检测到':blocked?'待适配':'预配置');
  return '<label class="row '+(blocked?'blocked':'')+'">'+mark(i)+'<b>'+tools[i]+'</b><small class="'+(conflict?'warning':blocked||!detected.has(i)&&!configured.has(i)?'off':'')+'">'+label+'</small><input data-tool="'+i+'" type="checkbox" aria-label="'+tools[i]+'" '+(set.has(i)?'checked ':'')+(blocked?'disabled':'')+'></label>';
