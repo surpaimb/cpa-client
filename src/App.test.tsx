@@ -29,7 +29,7 @@ vi.mock("./api", () => ({
   updates: vi.fn(),
   installUpdate: vi.fn(),
   status: vi.fn(),
-  windowReady: vi.fn(async () => {}),
+  windowReady: vi.fn(async () => null),
   detectCodex: vi.fn(),
   openGuide: vi.fn(async () => {}),
   verify: vi.fn(),
@@ -350,4 +350,32 @@ test("adds detected tools using the saved connection and leaves both originals a
   for (const t of ["opencode", "openclaw", "pi"])
     expect(api.toolApply).toHaveBeenCalledWith(t, null, catalog.api_url);
   for (const fn of [api.apply, api.claudeApply, api.sync, api.claudeSync]) expect(fn).not.toHaveBeenCalled();
+});
+
+test.each([true, false])("provider address requires explicit confirmation (%s)", async (accept) => {
+  const u = userEvent.setup();
+  const base = "https://test.example.com/partner/v1";
+  vi.mocked(api.windowReady).mockResolvedValueOnce(base);
+  vi.mocked(api.status).mockResolvedValue({
+    configured: true, detected: true, summary: catalog, warning: null,
+  });
+  render(<App />);
+  await screen.findByText("确认使用这个网关？");
+  expect(screen.getByText(base)).toBeVisible();
+  expect(api.verify).not.toHaveBeenCalled();
+  await u.click(screen.getByRole("button", {name: accept ? "确认地址" : "取消"}));
+  if (accept) {
+    const input = screen.getByLabelText("API Key");
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("checkbox", {name: /Codex/})).not.toBeChecked();
+    await u.click(screen.getByRole("checkbox", {name: /Codex/}));
+    await u.type(input, "fixture");
+    await waitFor(() => expect(api.verify).toHaveBeenCalledWith("fixture", base));
+    expect(api.verify).toHaveBeenCalledTimes(1);
+  } else {
+    expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+    expect(api.verify).not.toHaveBeenCalled();
+  }
+  expect(api.apply).not.toHaveBeenCalled();
+  expect(api.sync).not.toHaveBeenCalled();
 });

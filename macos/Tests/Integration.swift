@@ -22,6 +22,12 @@ import Foundation
     }
   }
   static func run() throws {
+    let cases = try JSONDecoder().decode([[String?]].self,
+      from: Data(contentsOf: URL(fileURLWithPath: "script/setup-cases.json")))
+    for row in cases {
+      try require(setupAddress(row[0]!) == row[1], "setup link " + row[0]!)
+    }
+    print("Setup link checks:", cases.count)
     let sample = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
     let source = try JSONSerialization.jsonObject(with: sample) as! Object
     let ids = (source["models"] as! [Object]).compactMap { $0["slug"] as? String }

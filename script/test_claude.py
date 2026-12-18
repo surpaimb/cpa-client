@@ -18,15 +18,55 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_GET(self):
+        global cold
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/custom/api/pricing":
+            assert not self.headers.get("Authorization") and not self.headers.get("x-api-key")
+            requests.append("warm")
+            cold = False
+            return self.send({"success": True})
         if not path.endswith("/models"):
             return self.send({}, 404)
         assert self.headers.get("Authorization") == "Bearer " + fixture
         requests.append("models")
+        if gateway:
+            rows = [
+                {"id": model, "supported_endpoint_types": ["anthropic", "openai"]},
+                {"id": "gpt-6.3-astra", "supported_endpoint_types": ["openai-response"]},
+                {"id": "other", "supported_endpoint_types": ["openai-response"]},
+                {"id": "gpt-6.2-sol", "supported_endpoint_types": ["openai"]},
+            ]
+            if cold:
+                for row in rows:
+                    row["supported_endpoint_types"] = []
+            if "client_version=" in self.path:
+                if gateway == "manifest":
+                    return self.send({"models": [native]})
+                if gateway == "empty":
+                    return self.send({"data": rows, "models": []})
+                if gateway == "removed":
+                    rows.pop(1)
+            return self.send({"object": "list", "data": rows, "success": True})
         self.send({"data": [{"id": "gpt-6.3-astra"}, {"id": model}]})
 
     def do_POST(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/custom/v1/responses":
+            paired = self.headers.get("Authorization") == "Bearer " + fixture
+            if not paired:
+                return self.send({}, 401)
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(("responses", paired, body["model"] == "gpt-6.3-astra"))
+            msg = dict(type="message", id="msg_local", role="assistant", status="completed",
+                       content=[dict(type="output_text", text="CPA_OK", annotations=[])])
+            events = [
+                dict(type="response.created", response=dict(id="resp_local", status="in_progress")),
+                dict(type="response.output_item.done", item=msg, output_index=0),
+                dict(type="response.completed", response=dict(id="resp_local", status="completed",
+                     output=[msg], usage=dict(input_tokens=1, output_tokens=1, total_tokens=2))),
+            ]
+            return self.send("".join("event: " + e["type"] + "\ndata: " + json.dumps(e) + "\n\n"
+                                     for e in events), sse=True)
         if not path.endswith(("/messages", "/count_tokens")):
             return self.send({}, 404)
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
@@ -38,6 +78,8 @@ class Handler(BaseHTTPRequestHandler):
         if not paired:
             return self.send({}, 401)
         if path.endswith("/count_tokens"):
+            if gateway:
+                return self.send({}, count_status)
             if reject:
                 return self.send({}, 404)
             return self.send({"input_tokens": 1})
@@ -93,6 +135,8 @@ fixture = "test-" + uuid.uuid4().hex
 exe = Path(sys.argv[1])
 q = exe.parent
 requests = []
+gateway = None
+cold = False
 reject = False
 with (
     tempfile.TemporaryDirectory(dir=q) as tmp,
@@ -132,7 +176,7 @@ with (
             env=env,
             cwd=tmp,
             capture_output=True,
-            input=fixture.encode() if args[0] == "prepare" else b"",
+            input=fixture.encode() if args[0] in ("prepare", "codex") else b"",
             timeout=30,
         )
         assert (proc.returncode == 0) == ok and not proc.stdout, (
@@ -185,7 +229,9 @@ with (
         capture_output=True,
     )
     assert mismatch.returncode != 0 and not mismatch.stdout
-    if "--mock-only" not in sys.argv:
+    def chat_claude():
+        if "--mock-only" in sys.argv:
+            return
         cli = shutil.which("claude")
         assert cli, "Claude Code CLI required"
         result = subprocess.run(
@@ -214,6 +260,7 @@ with (
         print(
             "Claude Code CLI: scoped helper, correct URL, authenticated Messages response OK"
         )
+    chat_claude()
     assert json.loads(path.read_bytes()) == json.loads(active)
     path.write_bytes(active.replace(model.encode(), b"changed"))
     run("restore", ok=False)
@@ -237,3 +284,60 @@ with (
     print(
         "Claude Code: address binding, no-write failures, sync, conflict, restore, Codex unchanged OK"
     )
+
+
+    if "--gateway" in sys.argv:
+        # Keep all four directories and all requests local. No live keys or paid calls.
+        cx = shutil.which("codex")
+        assert cx
+        native_catalog = subprocess.run([cx, "debug", "models", "--bundled"], env=env,
+                                        cwd=tmp, check=True, capture_output=True, timeout=20)
+        native = next(r for r in json.loads(native_catalog.stdout)["models"]
+                      if r["slug"] == "gpt-6.3-astra")
+        env["CPA_TEST_ROOT"] = str(home / "qa" / "profiles")
+        (home / "qa").mkdir()
+        (codex / "config.toml").write_bytes(b"# preserve\n")
+        (codex / "auth.json").unlink()
+        model = "claude-sonnet-4-5-20250929"
+        gateway, count_status = "new-api", 404
+        requests.clear()
+        cold = True
+        run("codex", url + "/v1")
+        assert not cold and requests.count("warm") == 1
+        cfg = (codex / "config.toml").read_text()
+        assert fixture not in cfg and url in cfg
+        line = next(s for s in cfg.splitlines() if s.startswith("model_catalog_json = "))
+        raw = line.split(" = ", 1)[1]
+        catalog_file = Path(raw[1:-1] if raw.startswith("'") else json.loads(raw))
+        assert [r["slug"] for r in json.loads(catalog_file.read_bytes())["models"]] == ["gpt-6.3-astra"]
+        saved = files()
+        for gateway in ("removed", "empty"):
+            run("codex-sync", ok=False)
+            assert saved == files()
+        gateway = "new-api"
+        path.write_bytes(original)
+        for count_status in (401, 403, 429, 500, 400, 422):
+            run("add", url + "/v1", ok=False)
+            assert path.read_bytes() == original
+        count_status = 404
+        cold = True
+        run("add", url + "/v1")
+        assert not cold and requests.count("warm") == 2
+        assert not any(isinstance(x, tuple) and x[0] in ("responses", "/custom/v1/messages")
+                       for x in requests)
+        assert json.loads(path.read_bytes())["env"]["ANTHROPIC_MODEL"] == model
+        chat_claude()
+        run("restore")
+        assert path.read_bytes() == original and saved == files()
+        if "--mock-only" not in sys.argv:
+            out = subprocess.run([cx, "exec", "--sandbox", "read-only", "--ephemeral",
+                                  "--skip-git-repo-check", "--json", "Reply only with CPA_OK"],
+                                 cwd=tmp, env=env, capture_output=True, timeout=45)
+            assert out.returncode == 0 and b"CPA_OK" in out.stdout and ("responses", True, True) in requests, (
+                out.returncode, [x[0] for x in requests if isinstance(x, tuple)])
+            print("Codex CLI: local authenticated Responses reply after Claude restore OK")
+        gateway = "manifest"
+        run("codex-sync")
+        run("codex-restore")
+        assert (codex / "config.toml").read_bytes() == b"# preserve\n"
+        print("Gateway fixtures: explicit capabilities, model intersection, denied and malformed responses, native manifest, rollback OK")

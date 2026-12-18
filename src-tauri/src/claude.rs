@@ -135,15 +135,24 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
     let client = reqwest::Client::builder().https_only(base.starts_with("https:"))
         .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15))
         .build().map_err(|_| NET)?;
-    let data = catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?;
+    let data = catalog::model_list(&client, &base, token).await?;
     let models = candidates(&data);
     if models.is_empty() { return Err("当前 Key 暂无可用模型".into()); }
-    // A catalog entry alone doesn't prove support for Messages. Never generate billable completions here.
+    // Only a missing count route can use an explicit Messages declaration.
+    // Verification never generates billable replies.
+    let declared = catalog::declared_models(&data, "anthropic");
+    let mut fallback = None;
     for id in models.iter().take(4) {
-        let result = catalog::get(client.post(format!("{base}/messages/count_tokens"))
+        let response = client.post(format!("{base}/messages/count_tokens"))
             .header("anthropic-version", "2023-06-01").header("x-api-key", token)
-            .json(&json!({"model":id,"messages":[{"role":"user","content":"ok"}]}))).await;
-        match result {
+            .json(&json!({"model":id,"messages":[{"role":"user","content":"ok"}]})).send().await.map_err(|_| NET)?;
+        if matches!(response.status().as_u16(), 404 | 405) {
+            if fallback.is_none() && catalog::list_ok(&data) && declared.contains(id) {
+                fallback = Some(id.clone());
+            }
+            continue;
+        }
+        match catalog::read_response(response).await {
             Ok(v) if v["input_tokens"].as_u64().is_some() => return Ok(Summary {
                 model: id.clone(), models: vec![id.clone()], api_url: base, total: models.len(),
                 ..Default::default()
@@ -152,7 +161,9 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
             _ => continue,
         }
     }
-    Err(UNSUPPORTED.into())
+    let id = fallback.ok_or(UNSUPPORTED)?;
+    Ok(Summary { model: id.clone(), models: vec![id], api_url: base, total: models.len(),
+        ..Default::default() })
 }
 pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary> {
     let p = Paths::claude()?;
@@ -241,6 +252,51 @@ pub fn restore(p: &Paths) -> R<()> {
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn verifies_only_declared_messages_if_counting_is_absent() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        for (code, capability, allowed) in [
+            (404, "anthropic", true), (405, "anthropic", true), (404, "openai", false),
+            (401, "anthropic", false), (403, "anthropic", false), (422, "anthropic", false),
+            (429, "anthropic", false), (500, "anthropic", false), (200, "openai", true),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}/custom/v1", listener.local_addr().unwrap());
+            let task = std::thread::spawn(move || {
+                for count in [false, true] {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                    let mut req = BufReader::new(&stream);
+                    let mut line = String::new();
+                    req.read_line(&mut line).unwrap();
+                    let path = if count { "POST /custom/v1/messages/count_tokens " } else { "GET /custom/v1/models " };
+                    assert!(line.starts_with(path));
+                    let mut len = 0;
+                    loop {
+                        line.clear();
+                        assert_ne!(req.read_line(&mut line).unwrap(), 0);
+                        if line == "\r\n" { break; }
+                        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                            len = value.trim().parse::<usize>().unwrap();
+                        }
+                    }
+                    req.read_exact(&mut vec![0;len]).unwrap();
+                    let (status, body) = if count {
+                        (code, json!({"input_tokens":1}))
+                    } else {
+                        (200, json!({"data":[{"id":"claude-sonnet-test","supported_endpoint_types":[capability]}]}))
+                    };
+                    let body = body.to_string();
+                    write!(stream, "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            });
+            let result = rt.block_on(verify(&SecretString::new("local-fixture"), &base));
+            assert_eq!(result.is_ok(), allowed, "count status {code}, endpoint {capability}");
+            task.join().unwrap();
+        }
+    }
     #[test]
     fn independent_profile_and_restore() {
         let d = tempfile::tempdir().unwrap();

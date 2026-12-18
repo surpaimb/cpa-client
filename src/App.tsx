@@ -72,7 +72,7 @@ export default function App() {
   const [action, setAction] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState<"models" | "restore" | "settings" | null>(null);
+  const [panel, setPanel] = useState<"models" | "restore" | "settings" | "setup" | null>(null);
   const [base, setBase] = useState(defaultURL);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState("");
@@ -216,16 +216,25 @@ export default function App() {
       if (initialized) return;
       const pair = await Promise.allSettled(tools.map(statusOf));
       if (!live || initialized) return;
+      initialized = true;
+      const suggested = await api.windowReady().catch((e) => {
+        if (live) setError(msg(e));
+        return null;
+      });
+      if (!live) return;
       tools.forEach((t, i) => (pairFailed[t] = pair[i].status === "rejected"));
       const next = byTool((_, i) => {
         const r = pair[i];
         return r.status === "fulfilled" ? r.value : { ...empty, warning: msg(r.reason) };
       });
-      initialized = true;
       setStates(next);
       setBase(savedBase(next));
       setSelected(byTool((t) => next[t].configured || next[t].detected));
       setIssues(byTool((t) => next[t].warning ?? ""));
+      if (suggested) {
+        setDraft(suggested);
+        setPanel("setup");
+      }
       setLoaded(true);
     }
     void initialize();
@@ -262,9 +271,6 @@ export default function App() {
       stop();
     };
   }, []);
-  useEffect(() => {
-    if (loaded) void api.windowReady().catch((e) => setError(msg(e)));
-  }, [loaded]);
   useEffect(() => {
     if (!token || !chosen.length) {
       setCheckingKey(false);
@@ -394,6 +400,8 @@ export default function App() {
     } else if (errors.some(authError)) setExpanded(true);
     setAction("");
   }
+  const panelTitle = panel === "setup" ? "确认使用这个网关？" :
+    panel === "settings" ? "设置" : panel === "models" ? "工具模型" : "恢复原配置？";
   const statusLabel = installed.some((t) => connected[t] && states[t].summary?.api_url === base)
     ? "已连接 CPA"
     : "已保存";
@@ -554,7 +562,7 @@ export default function App() {
                 spellCheck={false}
                 value={key}
                 onChange={(e) => edit(e.target.value)}
-                placeholder={configured && !changedURL ? "已加密保存，粘贴新 Key 可更换" : "粘贴您的 CPA Key"}
+                placeholder={configured && !changedURL ? "已加密保存，粘贴新 Key 可更换" : base === defaultURL ? "粘贴您的 CPA Key" : "粘贴此网关的 Key"}
                 disabled={busy || !loaded}
               />
               {key ? (
@@ -700,15 +708,32 @@ export default function App() {
       <dialog
         ref={dialog}
         onCancel={() => setPanel(null)}
-        aria-label={panel === "settings" ? "设置" : panel === "models" ? "模型目录" : "恢复配置确认"}
+        aria-label={panel === "models" ? "模型目录" : panel === "restore" ? "恢复配置确认" : panelTitle}
       >
         <div className="dialog-head">
-          <b>{panel === "settings" ? "设置" : panel === "models" ? "工具模型" : "恢复原配置？"}</b>
+          <b>{panelTitle}</b>
           <button title="关闭" aria-label="关闭" onClick={() => setPanel(null)}>
             <Icon name="close" />
           </button>
         </div>
-        {panel === "settings" ? (
+        {panel === "setup" ? (
+          <div className="preferences">
+            <strong className="setup-address">{draft}</strong>
+            <p>请核对服务商公布的地址。配置后，所选工具会将请求和相关项目内容发往这里。</p>
+            <div className="choices">
+              <button autoFocus onClick={() => setPanel(null)}>取消</button>
+              <button className="confirm" onClick={() => {
+                edit("");
+                setSelected({ ...none });
+                setVerified({});
+                setExpanded(true);
+                setBase(draft);
+                setMessage("请填写该服务商的 Key，勾选要配置的工具。");
+                setPanel(null);
+              }}>确认地址</button>
+            </div>
+          </div>
+        ) : panel === "settings" ? (
           <div className="preferences">
             <form
               onSubmit={(e) => {

@@ -55,7 +55,7 @@ enum Engine {
     return nil
   }
   // No inherited credentials, projects, cache or live settings during probes.
-  static func run(_ exe: URL, catalog: Data? = nil) throws -> (Int32, String) {
+  static func run(_ exe: URL, catalog: Data? = nil, bundled: Bool = false) throws -> (Int32, String) {
     let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(
       at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -79,7 +79,8 @@ enum Engine {
     defer { try? output.close() }
     let process = Process()
     process.executableURL = exe
-    process.arguments = catalog == nil ? ["--version"] : ["debug", "models"]
+    process.arguments = bundled ? ["debug", "models", "--bundled"]
+      : catalog == nil ? ["--version"] : ["debug", "models"]
     process.currentDirectoryURL = dir
     process.environment = [
       "HOME": dir.path, "CODEX_HOME": dir.path, "TMPDIR": dir.path,
@@ -101,8 +102,17 @@ enum Engine {
     try output.seek(toOffset: 0)
     return (
       process.terminationStatus,
-      String(decoding: try output.read(upToCount: 16384) ?? Data(), as: UTF8.self)
+      String(decoding: try output.read(upToCount: bundled ? 16 * 1024 * 1024 : 16384) ?? Data(), as: UTF8.self)
     )
+  }
+  static func bundledCatalog() throws -> Object {
+    guard let exe = binary else {
+      throw Failure("此网关未提供专用目录，请先安装新版 Codex 再配置。")
+    }
+    let (status, output) = try run(exe, bundled: true)
+    guard status == 0, let doc = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? Object
+    else { throw incompatible }
+    return doc
   }
   static func version() -> String {
     guard let exe = binary, let result = try? run(exe), result.0 == 0 else { return "" }
@@ -112,6 +122,21 @@ enum Engine {
     else { return "" }
     return String(parts[1])
   }
+}
+
+// A generic list is not a Codex manifest. Only a unique, explicit per-model
+// endpoint declaration can opt into the local, bundled compatibility path.
+func declaredModels(_ rows: [Object], endpoint: String) -> Set<String> {
+  var seen = Set<String>()
+  var result = Set<String>()
+  for row in rows {
+    guard let id = row["id"] as? String else { continue }
+    guard seen.insert(id).inserted else { result.remove(id); continue }
+    if let types = row["supported_endpoint_types"] as? [String], types.contains(endpoint) {
+      result.insert(id)
+    }
+  }
+  return result
 }
 
 struct Catalog {
@@ -170,10 +195,12 @@ final class Network: NSObject, URLSessionTaskDelegate {
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
     completionHandler: @escaping (URLRequest?) -> Void
   ) { completionHandler(nil) }
-  enum ProbeError: Error { case unsupported }
-  static func request(_ url: URL, key: String, countFor model: String? = nil) async throws -> Object {
-    guard (1...2048).contains(key.utf8.count), key.utf8.allSatisfy({ (33...126).contains($0) })
-    else { throw Failure("请检查 API Key 格式。") }
+  enum ProbeError: Error { case unsupported, missingRoute }
+  static func request(_ url: URL, key: String?, countFor model: String? = nil) async throws -> Object {
+    if let key {
+      guard (1...2048).contains(key.utf8.count), key.utf8.allSatisfy({ (33...126).contains($0) })
+      else { throw Failure("请检查 API Key 格式。") }
+    } else if model != nil || !url.path.hasSuffix("/api/pricing") { throw badCatalog }
     let config = URLSessionConfiguration.ephemeral
     config.httpShouldSetCookies = false
     config.urlCache = nil
@@ -191,7 +218,7 @@ final class Network: NSObject, URLSessionTaskDelegate {
       r.httpBody = try JSONSerialization.data(withJSONObject: [
         "model": model, "messages": [["role": "user", "content": "ok"]]
       ])
-    } else {
+    } else if let key {
       r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
     }
     do {
@@ -201,7 +228,8 @@ final class Network: NSObject, URLSessionTaskDelegate {
       case 401: throw Failure("Key 无效或已停用。")
       case 403: throw Failure("当前 Key 无访问权限。")
       case 429: throw Failure("请求过于频繁，请稍后再试。")
-      case 400, 404, 405, 422: throw ProbeError.unsupported
+      case 404, 405: throw ProbeError.missingRoute
+      case 400, 422: throw ProbeError.unsupported
       default: throw unavailable
       }
       guard data.count <= 16 * 1024 * 1024,
@@ -212,15 +240,47 @@ final class Network: NSObject, URLSessionTaskDelegate {
     catch let e as ProbeError where model != nil { throw e }
     catch { throw unavailable }
   }
+  static func modelList(_ url: URL, key: String) async throws -> Object {
+    let list = try await request(url, key: key)
+    // New API builds endpoint metadata lazily. The public request is same-origin,
+    // uncredentialed and attempted just once, only for that empty response shape.
+    guard list["success"] as? Bool == true, list["object"] as? String == "list",
+      list["error"] == nil, list["models"] == nil, let rows = list["data"] as? [Object],
+      (1...4096).contains(rows.count), rows.allSatisfy({
+        ($0["supported_endpoint_types"] as? [String])?.isEmpty == true
+      }), url.path.hasSuffix("/v1/models"),
+      let pricing = URL(string: String(url.absoluteString.dropLast("/v1/models".count)) + "/api/pricing")
+    else { return list }
+    guard (try? await request(pricing, key: nil))?["success"] as? Bool == true else { return list }
+    try Task.checkCancellation()
+    return try await request(url, key: key)
+  }
   static func fetch(_ key: String, base: String, checkEngine: Bool) async throws -> Catalog {
     guard var source = URLComponents(string: try endpoint(base) + "/models"),
       let requestURL = source.url else { throw badCatalog }
-    let plain = try await request(requestURL, key: key)
+    let plain = try await modelList(requestURL, key: key)
     guard let rows = plain["data"] as? [Object] else { throw badCatalog }
     let ids = Set(rows.compactMap { $0["id"] as? String })
     guard !ids.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
-    source.queryItems = [URLQueryItem(name: "client_version", value: Engine.version())]
-    var catalog = try Catalog(try await request(source.url!, key: key), allowed: ids)
+    let version = Engine.version()
+    source.queryItems = version.isEmpty
+      ? [URLQueryItem(name: "format", value: "codex")]
+      : [URLQueryItem(name: "client_version", value: version)]
+    let response = try await request(source.url!, key: key)
+    var catalog: Catalog
+    if response.keys.contains("models") {
+      // Never replace a malformed, empty or restricted provider manifest.
+      catalog = try Catalog(response, allowed: ids)
+    } else {
+      guard plain["error"] == nil, response["error"] == nil,
+        plain["success"] as? Bool != false, response["success"] as? Bool != false,
+        let repeated = response["data"] as? [Object],
+        rows.count <= 4096, repeated.count <= 4096 else { throw badCatalog }
+      let permitted = declaredModels(rows, endpoint: "openai-response")
+        .intersection(declaredModels(repeated, endpoint: "openai-response"))
+      guard !permitted.isEmpty else { throw badCatalog }
+      catalog = try Catalog(Engine.bundledCatalog(), allowed: permitted)
+    }
     if checkEngine, let exe = Engine.binary {
       try catalog.check { try Engine.run(exe, catalog: $0) }
     }

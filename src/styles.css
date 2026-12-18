@@ -113,3 +113,15 @@ main:not(:has(.connection)) .tool-list{max-height:clamp(102px,calc(100vh - 480px
   .version-button[aria-expanded=true]:disabled+.update-result [role=status] svg{animation:version-spin 1s linear infinite}
 }
 @keyframes version-spin{to{transform:rotate(360deg)}}
+.setup-address {
+  display: block;
+  margin-top: 8px;
+  font: 600 14px/1.5 Consolas, monospace;
+  letter-spacing: normal;
+  padding: 12px;
+  border-radius: 10px;
+  background: #e7f7f4;
+  color: #07594e;
+  user-select: text;
+  overflow-wrap: anywhere;
+}

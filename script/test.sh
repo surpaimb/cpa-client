@@ -11,7 +11,7 @@ scratch=$(mktemp -d "$PWD/build/catalog.XXXXXXXX")
 arches=(arm64 x86_64)
 for a in "${arches[@]}"; do
   if ! arch -"$a" /usr/bin/true >/dev/null 2>&1;then echo "Architecture $a unavailable on this host"; continue;fi
-  xcrun swiftc -D CPA_TESTING -target "$a-apple-macos12.0" -import-objc-header macos/Config.h macos/{Catalog,Storage,Profile,Claude}.swift macos/Tests/Integration.swift "build/$a.o" -lc++ -o "build/Tests-$a"
+  xcrun swiftc -D CPA_TESTING -target "$a-apple-macos12.0" -import-objc-header macos/Config.h macos/{Catalog,Storage,Profile,Claude,SetupLink}.swift macos/Tests/Integration.swift "build/$a.o" -lc++ -o "build/Tests-$a"
   echo "Testing $a"
   "build/Tests-$a" "$scratch/models.json"
 done

@@ -59,6 +59,28 @@ pub(crate) fn valid_id(id: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-._:/@+()".contains(&b))
 }
+// Require an unambiguous per-model capability, not a guessed model prefix.
+pub(crate) fn declared_models(list: &Value, endpoint: &str) -> BTreeSet<String> {
+    let mut seen = BTreeSet::new();
+    let mut result = BTreeSet::new();
+    for row in list["data"].as_array().into_iter().flatten() {
+        let Some(id) = row["id"].as_str().filter(|s| valid_id(s)) else { continue };
+        if !seen.insert(id) {
+            result.remove(id);
+        } else if row["supported_endpoint_types"].as_array().is_some_and(|types|
+            types.iter().all(Value::is_string) && types.iter().any(|v| v == endpoint)
+        ) {
+            result.insert(id.to_owned());
+        }
+    }
+    result
+}
+
+pub(crate) fn list_ok(value: &Value) -> bool {
+    value.get("error").is_none() && value["success"] != false
+        && value["data"].as_array().is_some_and(|rows| !rows.is_empty() && rows.len() <= 4096)
+}
+
 impl Catalog {
     pub fn parse(response: Value, ids: Option<&BTreeSet<String>>) -> R<Self> {
         let rows = response["models"]
@@ -121,9 +143,58 @@ enum Compatibility {
 }
 const INCOMPATIBLE: &str = "当前 Codex 无法加载模型目录，请更新 Codex。已保留原配置。";
 const PROBE_ERROR: &str = "无法完成 Codex 兼容性检查，请稍后重试";
-fn probe(exe: &std::path::Path, bytes: &[u8]) -> R<Compatibility> {
+fn engine_output(exe: &std::path::Path, home: &std::path::Path, bundled: bool) -> R<(bool, String)> {
     use std::io::{Read, Seek, SeekFrom};
     use std::process::Stdio;
+    let mut output = tempfile::tempfile().map_err(|_| PROBE_ERROR)?;
+    let capture = Stdio::from(output.try_clone().map_err(|_| PROBE_ERROR)?);
+    let errors = Stdio::from(output.try_clone().map_err(|_| PROBE_ERROR)?);
+    let mut child = Command::new(exe)
+        .args(if bundled { &["debug", "models", "--bundled"][..] } else { &["debug", "models"][..] })
+        .current_dir(home)
+        .env("CODEX_HOME", home)
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("CODEX_API_KEY")
+        .env_remove("OPENAI_BASE_URL")
+        .creation_flags(0x08000000)
+        .stdin(Stdio::null())
+        .stdout(if bundled { capture } else { Stdio::null() })
+        .stderr(if bundled { Stdio::null() } else { errors })
+        .spawn()
+        .map_err(|_| PROBE_ERROR)?;
+    let start = std::time::Instant::now();
+    let success = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) if start.elapsed() < Duration::from_secs(20) => {
+                std::thread::sleep(Duration::from_millis(50))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(PROBE_ERROR.into());
+            }
+        }
+    };
+    output.seek(SeekFrom::Start(0)).map_err(|_| PROBE_ERROR)?;
+    let mut detail = String::new();
+    output
+        .take(if bundled { 16 * 1024 * 1024 } else { 16384 })
+        .read_to_string(&mut detail)
+        .map_err(|_| PROBE_ERROR)?;
+    Ok((success, detail))
+}
+
+fn bundled_catalog(ids: BTreeSet<String>) -> R<Catalog> {
+    let exe = codex_exe().ok_or("此网关未提供专用目录，请先安装新版 Codex 再配置")?;
+    let home = tempfile::tempdir().map_err(|_| PROBE_ERROR)?;
+    let (success, text) = engine_output(&exe, home.path(), true)?;
+    if !success { return Err(INCOMPATIBLE.into()); }
+    let manifest = serde_json::from_str(&text).map_err(|_| INCOMPATIBLE)?;
+    Catalog::parse(manifest, Some(&ids))
+}
+
+fn probe(exe: &std::path::Path, bytes: &[u8]) -> R<Compatibility> {
     let home = tempfile::tempdir().map_err(|_| PROBE_ERROR)?;
     let file = home.path().join("models.json");
     std::fs::write(&file, bytes).map_err(|_| PROBE_ERROR)?;
@@ -137,41 +208,8 @@ fn probe(exe: &std::path::Path, bytes: &[u8]) -> R<Compatibility> {
     // No real API endpoint or authentication is needed to parse the local catalog.
     cfg["model_providers"][PROVIDER]["base_url"] = toml_edit::value("http://127.0.0.1:1/v1");
     std::fs::write(home.path().join("config.toml"), cfg.to_string()).map_err(|_| PROBE_ERROR)?;
-    let mut errors = tempfile::tempfile().map_err(|_| PROBE_ERROR)?;
-    let mut child = Command::new(exe)
-        .args(["debug", "models"])
-        .current_dir(home.path())
-        .env("CODEX_HOME", home.path())
-        .env_remove("OPENAI_API_KEY")
-        .env_remove("CODEX_API_KEY")
-        .env_remove("OPENAI_BASE_URL")
-        .creation_flags(0x08000000)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(errors.try_clone().map_err(|_| PROBE_ERROR)?)
-        .spawn()
-        .map_err(|_| PROBE_ERROR)?;
-    let start = std::time::Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) if status.success() => return Ok(Compatibility::Accepted),
-            Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < Duration::from_secs(20) => {
-                std::thread::sleep(Duration::from_millis(50))
-            }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(PROBE_ERROR.into());
-            }
-        }
-    }
-    errors.seek(SeekFrom::Start(0)).map_err(|_| PROBE_ERROR)?;
-    let mut detail = String::new();
-    errors
-        .take(16384)
-        .read_to_string(&mut detail)
-        .map_err(|_| PROBE_ERROR)?;
+    let (success, detail) = engine_output(exe, home.path(), false)?;
+    if success { return Ok(Compatibility::Accepted); }
     if detail.contains("model_catalog_json")
         && detail.contains("unknown variant `audio`")
         && detail.contains("expected `text` or `image`")
@@ -231,7 +269,9 @@ pub const TEMPORARY: &str = "CPA 暂时不可用，请稍后重试";
 pub const NET: &str = "无法连接 CPA，请检查网络后重试";
 pub(crate) const UNSUPPORTED: &str = "网关不支持此请求";
 pub(crate) async fn get(req: reqwest::RequestBuilder) -> R<Value> {
-    let mut r = req.send().await.map_err(|_| NET)?;
+    read_response(req.send().await.map_err(|_| NET)?).await
+}
+pub(crate) async fn read_response(mut r: reqwest::Response) -> R<Value> {
     match r.status().as_u16() {
         200 => (),
         401 => return Err("Key 无效或已停用".into()),
@@ -273,6 +313,24 @@ pub fn endpoint(input: &str) -> R<String> {
     Ok(url.to_string())
 }
 
+pub(crate) async fn model_list(client: &reqwest::Client, base: &str, token: &str) -> R<Value> {
+    let request = || client.get(format!("{base}/models")).bearer_auth(token);
+    let list = get(request()).await?;
+    // New API populates endpoint metadata on the first pricing request.
+    // Never attach the user's bearer token to this public, same-origin route.
+    if let Some(prefix) = base.strip_suffix("/v1") {
+        if list_ok(&list) && list["success"] == true && list["object"] == "list"
+            && list.get("models").is_none() && list["data"].as_array().is_some_and(|rows|
+                rows.iter().all(|r| r["supported_endpoint_types"].as_array().is_some_and(Vec::is_empty)))
+            && get(client.get(format!("{prefix}/api/pricing"))).await
+                .is_ok_and(|v| v["success"] == true)
+        {
+            return get(request()).await;
+        }
+    }
+    Ok(list)
+}
+
 pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
     let base = endpoint(base)?;
     let token = key.expose_secret().trim();
@@ -286,7 +344,7 @@ pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
         .build()
         .map_err(|_| NET)?;
     let request = || client.get(format!("{base}/models")).bearer_auth(token);
-    let plain = get(request()).await?;
+    let plain = model_list(&client, &base, token).await?;
     let ids = plain["data"]
         .as_array()
         .ok_or("无法解析模型列表")?
@@ -296,8 +354,27 @@ pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
     if ids.is_empty() {
         return Err("当前 Key 暂无可用模型".into());
     }
-    let response = get(request().query(&[("client_version", version())])).await?;
-    Catalog::parse(response, Some(&ids))
+    let version = version();
+    let param = if version.is_empty() { ("format", "codex") } else { ("client_version", version.as_str()) };
+    let response = get(request().query(&[param])).await?;
+    if response.get("models").is_some() {
+        return Catalog::parse(response, Some(&ids));
+    }
+    let permitted = fallback_ids(&plain, &response)?;
+    tokio::task::spawn_blocking(move || bundled_catalog(permitted))
+        .await.map_err(|_| PROBE_ERROR)?
+}
+
+fn fallback_ids(plain: &Value, response: &Value) -> R<BTreeSet<String>> {
+    const INVALID: &str = "服务器没有返回有效的 Codex 模型目录";
+    if response.get("models").is_some() || !list_ok(plain) || !list_ok(response) {
+        return Err(INVALID.into());
+    }
+    let mut ids = declared_models(plain, "openai-response");
+    let current = declared_models(response, "openai-response");
+    ids.retain(|id| current.contains(id));
+    if ids.is_empty() { return Err(INVALID.into()); }
+    Ok(ids)
 }
 #[cfg(test)]
 mod tests {
@@ -311,6 +388,27 @@ mod tests {
                     "http://localhost.example/", "https://bad host", "https://a:0"] {
             assert!(endpoint(bad).is_err(), "{bad}");
         }
+    }
+    #[test]
+    fn only_explicit_responses_in_both_lists_can_use_bundled_metadata() {
+        let item = |id: &str| json!({"id":id, "supported_endpoint_types":["openai-response"]});
+        let a = json!({"data":[item("ok"), item("denied"), item("dup"), item("dup"),
+            {"id":"chat","supported_endpoint_types":["openai"]}]});
+        let b = json!({"data":[item("ok"), item("dup"), item("chat"), item("new")]});
+        assert_eq!(fallback_ids(&a, &b).unwrap(), BTreeSet::from(["ok".to_owned()]));
+        for bad in [json!({"data":[{"id":"ok"}]}), json!({"data":[item("ok")],"models":[]}),
+                    json!({"data":[item("ok")],"success":false}), json!({"data":[item("ok")],"error":{}})] {
+            assert!(fallback_ids(&a, &bad).is_err());
+        }
+    }
+    #[test]
+    fn installed_codex_can_parse_local_intersection() {
+        if codex_exe().is_none() { return; }
+        let ids = BTreeSet::from([DEFAULT.to_owned(), "unknown-fixture".to_owned()]);
+        let catalog = bundled_catalog(ids).unwrap();
+        assert_eq!(catalog.visible, [DEFAULT]);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        assert!(rt.block_on(catalog.for_installed_engine()).is_ok());
     }
     fn row(name: &str) -> Value {
         json!({"slug":name,"priority":1,"visibility":"list","supported_in_api":true,"display_name":name,"supported_reasoning_levels":[],"base_instructions":""})

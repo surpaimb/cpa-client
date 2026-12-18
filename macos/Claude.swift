@@ -127,10 +127,12 @@ struct Claude {
     else {
       throw Failure("Claude Code 接口地址需以 /v1 结尾。")
     }
-    let data = try await Network.request(list, key: key)
+    let data = try await Network.modelList(list, key: key)
     guard let rows = data["data"] as? [Object] else { throw badCatalog }
     let models = candidates(rows)
     guard !models.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
+    let declared = declaredModels(rows, endpoint: "anthropic")
+    var fallback: String?
     for model in models.prefix(4) {
       try Task.checkCancellation()
       do {
@@ -141,8 +143,14 @@ struct Claude {
         {
           return Summary(claude: model, total: models.count, base: address)
         }
+      } catch Network.ProbeError.missingRoute {
+        // Some gateways expose Messages but omit its optional counting route.
+        // Do not generate a billable reply to probe them.
+        if fallback == nil, data["error"] == nil, data["success"] as? Bool != false,
+          declared.contains(model) { fallback = model }
       } catch Network.ProbeError.unsupported { continue }
     }
+    if let model = fallback { return Summary(claude: model, total: models.count, base: address) }
     throw Failure("未找到支持 Messages 计数接口的模型，未修改配置。")
   }
   func update(_ newKey: String?, base: String, adding: Bool = false) async throws -> ResultInfo {

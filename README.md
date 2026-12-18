@@ -1,8 +1,12 @@
-# CPA Client
+# CPA Client · AI 编程工具一键配置助手
 
-粘贴 CPA 客户端 Key，勾选工具，点击「一键配置」。客户端自动匹配模型，无需手填供应商和模型 ID。
+**一个 Key，配置你的 AI 编程工具。** 先核对网关地址，再填入该站点的客户端 Key，勾选工具并点击「一键配置」。可自动匹配模型、同步列表、单独恢复原配置。
 
-从 v0.2.6 起，除了 Codex 桌面端和 CLI，还可以配置 Claude Code。Key 保存后自动折叠，各工具可单独恢复原配置。
+Windows 和 macOS 支持 Codex 桌面端、Codex CLI 和 Claude Code。OpenCode、OpenClaw 和 Pi 为预览功能。
+
+**Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先点击 Key 旁的地址改为对应网关，再输入 Key。
+
+[下载客户端](https://cpa.aishui.ren/) · [使用说明](#首次配置-codex) · [站长接入指南（开发版）](docs/provider-setup.md)
 
 ## 下载
 
@@ -22,7 +26,7 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 ## 首次配置 Codex
 
 1. CPA 启动时会检测 Codex。未检测到时，点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex 后点击重新检测。也可先勾选 Codex 进行预配置。
-2. 在 CPA 输入专用的 **CPA 客户端 Key**。默认地址为 `https://cpa.aishui.ren/v1`。可先点击 API Key 右侧的地址修改 API URL，再输入该服务的 Key。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
+2. 默认地址为 `https://cpa.aishui.ren/v1`。先核对或修改 API Key 右侧的地址，再输入该服务的客户端 Key。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
 3. 确认勾选 Codex，点击「一键配置」。配置完成后，完全退出并重启 Codex，**新建会话**。
 4. 默认优先选择 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。
 
@@ -51,6 +55,8 @@ Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claud
 三个工具分别识别 `XDG_CONFIG_HOME`、`OPENCLAW_STATE_DIR` 和 `PI_CODING_AGENT_DIR`。如有自定义目录，CPA 和对应工具应使用同一设置。配置完成后重启工具并新建会话。工具启动或发送请求时调用已安装的 CPA，退出托盘不影响取用凭据。切换回原服务时在「恢复原配置」中只选要撤销的工具。
 
 ### 网关要求
+
+下表是 v0.2.8 的接口要求。开发分支增加了服务商快捷链接和部分网关的备用检测方式，详见[协议、测试范围与限制](docs/provider-setup.md)。
 
 | 工具 | 所需接口和选模方式 |
 | --- | --- |

@@ -87,7 +87,8 @@ struct Panel: View {
       HStack(spacing: 10) {
         Image(systemName: "key").foregroundColor(.secondary)
         SecureField(
-          c.configured && !c.changedURL ? "已加密保存，粘贴新 Key 可更换" : "粘贴您的 CPA Key", text: $c.input
+          c.configured && !c.changedURL ? "已加密保存，粘贴新 Key 可更换"
+            : (c.address == baseURL ? "粘贴您的 CPA Key" : "粘贴此网关的 Key"), text: $c.input
         )
         .focused($inputFocused).textFieldStyle(.plain).font(.system(size: 14)).accessibilityLabel(
           "API Key"
