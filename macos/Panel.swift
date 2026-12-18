@@ -19,6 +19,7 @@ struct Panel: View {
   }
   private var note: String {
     if c.current && !c.additions.isEmpty && !c.failed {
+      if c.additions.count > 1 { return "仅新增 \(c.additions.count) 个工具，已有配置保留" }
       return "仅新增 " + c.additions.map(\.rawValue).joined(separator: "、") + "，保留 "
         + c.installed.map(\.rawValue).joined(separator: "、") + " 配置"
     }
@@ -127,20 +128,23 @@ struct Panel: View {
       if chosen { c.selected.remove(t) } else { c.selected.insert(t) }
     } label: {
       HStack(spacing: 12) {
-        Image(systemName: t == .codex ? "terminal" : "sun.max.fill")
-          .font(.system(size: 19, weight: .medium)).foregroundColor(.white)
-          .frame(width: 36, height: 36).background(
-            RoundedRectangle(cornerRadius: 10)
-              .fill(
-                t == .codex
-                  ? Color(red: 0.1, green: 0.19, blue: 0.26)
-                  : Color(red: 0.92, green: 0.38, blue: 0.18)))
+        if let file = Bundle.main.url(
+          forResource: t.code, withExtension: t.extra == nil ? "png" : "svg", subdirectory: "tools"),
+          let image = NSImage(contentsOf: file)
+        {
+          Image(nsImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
+            .background(
+              RoundedRectangle(cornerRadius: 5).fill(
+                scheme == .dark && (t == .opencode || t == .pi) ? Color.white : Color.clear)
+            )
+            .accessibilityHidden(true)
+        }
         Text(t.rawValue).font(.system(size: 15, weight: .semibold))
         Spacer()
         Text(state).font(.callout).foregroundColor(c.issues[t] == nil ? teal : .orange)
         Image(systemName: chosen ? "checkmark.square.fill" : "square")
           .font(.system(size: 18)).foregroundColor(chosen ? teal : .secondary)
-      }.padding(.horizontal, 14).frame(height: 56).background(teal.opacity(chosen ? 0.08 : 0))
+      }.padding(.horizontal, 14).frame(height: 47).background(teal.opacity(chosen ? 0.08 : 0))
         .contentShape(Rectangle())
     }.buttonStyle(.plain).disabled(c.busy).help("选择 " + t.rawValue).accessibilityLabel(t.rawValue)
       .accessibilityValue(state + (chosen ? "，已选中" : "，未选中"))
@@ -170,12 +174,15 @@ struct Panel: View {
         }.buttonStyle(.plain).help("重新检测工具").accessibilityLabel("重新检测工具").disabled(c.busy)
       }.frame(height: 38)
       let rows = more ? Tool.allCases : visible
-      VStack(spacing: 0) {
-        ForEach(rows) { t in
-          if t != rows.first { Divider() }
-          row(t)
+      ScrollView {
+        VStack(spacing: 0) {
+          ForEach(rows) { t in
+            if t != rows.first { Divider() }
+            row(t)
+          }
         }
-      }.clipShape(RoundedRectangle(cornerRadius: 11))
+      }.frame(height: min(CGFloat(rows.count) * 48, c.expanded || !c.configured ? 120 : 192))
+        .clipShape(RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.secondary.opacity(0.28)))
       Button {
         models = true

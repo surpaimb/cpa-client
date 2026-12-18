@@ -135,7 +135,7 @@ func replace(_ path: URL, from old: Data?, to data: Data?) throws {
   guard rc == 0, try contents(path) == data else { throw ioIssue }
 }
 
-enum Slot: String, Codable { case config, models, profile }
+enum Slot: String, Codable { case config, models, profile, companion }
 struct Undo: Codable {
   let slot: Slot
   let original: Data?
@@ -154,7 +154,7 @@ struct Store {
     return fm.homeDirectoryForCurrentUser.appendingPathComponent(
       "Library/Application Support/AishuiCPA/profiles")
   }
-  init(home: URL? = nil, base: URL = Store.root, claude: Bool = false) throws {
+  init(home: URL? = nil, base: URL = Store.root, claude: Bool = false, tool: String? = nil) throws {
     let raw = ProcessInfo.processInfo.environment[claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME"] ?? ""
     guard home != nil || raw.isEmpty || raw.hasPrefix("/") else { throw unsafePath }
     self.home = systemPath(
@@ -162,12 +162,17 @@ struct Store {
         ?? (raw.isEmpty
           ? fm.homeDirectoryForCurrentUser.appendingPathComponent(claude ? ".claude" : ".codex")
           : URL(fileURLWithPath: raw)))
-    id = (claude ? "claude-" : "") + digest(Data(self.home.path.utf8))
+    id = (tool.map { $0 + "-" } ?? (claude ? "claude-" : "")) + digest(Data(self.home.path.utf8))
     folder = systemPath(base).appendingPathComponent(id)
   }
   func file(_ slot: Slot) -> URL {
     switch slot {
-    case .config: return home.appendingPathComponent(id.hasPrefix("claude-") ? "settings.json" : "config.toml")
+    case .config:
+      let names = ["claude":"settings.json", "opencode":"opencode.json", "openclaw":"openclaw.json", "pi":"models.json"]
+      let key = String(id.prefix(while: { $0 != "-" }))
+      return home.appendingPathComponent(names[key] ?? "config.toml")
+    case .companion:
+      return home.appendingPathComponent(id.hasPrefix("opencode-") ? "plugins/aishui-cpa.js" : "settings.json")
     case .models: return folder.appendingPathComponent("models.json")
     case .profile: return folder.appendingPathComponent("profile.aes")
     }

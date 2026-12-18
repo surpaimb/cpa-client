@@ -4,9 +4,19 @@ import SwiftUI
 @main enum CPA {
   @MainActor static func main() {
     let args = Array(CommandLine.arguments.dropFirst())
+    if args.first == "--tool-auth" {
+      guard args.count == 3, let t = Extra(rawValue: args[1]) else { exit(1) }
+      do {
+        try ToolStore(t).provide(args[2])
+        exit(0)
+      } catch { exit(1) }
+    }
     if args.first == "--claude-auth" {
       guard args.count == 2 else { exit(1) }
-      do { try Claude.provide(args[1]); exit(0) } catch { exit(1) }
+      do {
+        try Claude.provide(args[1])
+        exit(0)
+      } catch { exit(1) }
     }
     if args.first == "--codex-auth" {
       guard args.count == 2 || args.count == 3 else { exit(1) }

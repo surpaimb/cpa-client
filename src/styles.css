@@ -72,7 +72,7 @@ header{margin-bottom:21px}
 .connection button:first-child{font-weight:600}
 .connection .endpoint,.key-label .endpoint{margin-left:auto;flex-shrink:1;color:#496773;min-width:36px}
 .connection .endpoint svg{color:var(--main)}
-.tool-list{margin-top:10px;border:1px solid #cddde2;border-radius:12px;overflow:auto;max-height:clamp(176px,calc(100vh - 365px),256px);scrollbar-width:thin}
+.tool-list{margin-top:10px;border:1px solid #cddde2;border-radius:12px;overflow:auto;max-height:clamp(132px,calc(100vh - 410px),252px);scrollbar-width:thin}
 .tool{border:0;border-radius:0;margin:0;gap:12px;padding:7px 15px;min-height:49px}
 .tool+.tool{border-top:1px solid #d4e3e5}
 .tool.selected{background:linear-gradient(115deg,#edf9f6,#e2f7f3)}
@@ -89,3 +89,7 @@ li.model-section{display:block;font-family:inherit}
 @media(max-height:610px){main{padding-top:15px;padding-bottom:9px}.hint{margin-bottom:13px}.message{min-height:42px;padding:8px 0}footer{padding-top:6px}.input{height:44px}}
 .tool-icon{width:30px;height:30px;flex:none;object-fit:contain;color-scheme:light}
 .tool-icon.codex{transform:scale(1.15)}
+main:has(.connection){padding-top:20px;padding-bottom:10px}
+main:has(.connection) .tool-list{max-height:clamp(154px,calc(100vh - 394px),252px)}
+main:not(:has(.connection)) .tool-list{max-height:clamp(102px,calc(100vh - 480px),252px)}
+@media(max-height:610px){main:has(.connection){padding-top:12px}main:has(.connection) .tool-list{max-height:calc(100vh - 372px)}}

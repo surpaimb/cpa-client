@@ -236,7 +236,7 @@ impl Files {
                     .iter()
                     .map(|id| (id.clone(), json!({"name":id})))
                     .collect::<Map<_, _>>();
-                let config = json!({"name":"CPA","npm":"@ai-sdk/openai-compatible",
+                let config = json!({"name":"CPA","api":s.api_url,"npm":"@ai-sdk/openai-compatible",
                     "options":{"baseURL":s.api_url},"models":rows});
                 section(&mut doc, "provider")?[ID] = config;
                 doc["model"] = json!(model);
@@ -256,7 +256,7 @@ impl Files {
                 providers_mut(models)?.insert(ID.to_string(), provider_config);
                 providers_mut(section(&mut doc,"secrets")?)?.insert(ID.to_string(),json!({
                     "source":"exec","command":path,"args":["--tool-auth","openclaw",tag],
-                    "passEnv":["USERPROFILE","LOCALAPPDATA","APPDATA","SystemRoot","OPENCLAW_STATE_DIR","OPENCLAW_CONFIG_PATH"],
+                    "passEnv":["USERPROFILE","LOCALAPPDATA","APPDATA","SYSTEMROOT","OPENCLAW_STATE_DIR","OPENCLAW_CONFIG_PATH"],
                     "jsonOnly":true
                 }));
                 let defaults = section(section(&mut doc, "agents")?, "defaults")?;
@@ -614,6 +614,24 @@ mod tests {
                 save(t, &p, None, &before, &key, s.clone(), &exe).unwrap();
                 let files = Files::get(t, &p).unwrap();
                 assert!(!files.config.as_ref().unwrap().contains("test-only"));
+                let doc = parse(&files.config).unwrap();
+                match t {
+                    Tool::OpenCode => {
+                        assert_eq!(doc["provider"][ID]["api"], s.api_url);
+                        assert_eq!(doc["provider"][ID]["options"]["baseURL"], s.api_url);
+                    }
+                    Tool::OpenClaw => {
+                        let names = doc["secrets"]["providers"][ID]["passEnv"]
+                            .as_array()
+                            .unwrap();
+                        assert!(names.iter().all(|n| n
+                            .as_str()
+                            .unwrap()
+                            .chars()
+                            .all(|c| c.is_ascii_uppercase() || c == '_')));
+                    }
+                    Tool::Pi => assert_eq!(parse(&files.companion).unwrap()["defaultProvider"], ID),
+                }
                 assert!(!files
                     .companion
                     .as_deref()

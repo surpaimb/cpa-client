@@ -3,6 +3,11 @@ import SwiftUI
 enum Tool: String, CaseIterable, Identifiable {
   case codex = "Codex"
   case claude = "Claude Code"
+  case opencode = "OpenCode"
+  case openclaw = "OpenClaw"
+  case pi = "Pi"
+  var code: String { self == .claude ? "claude" : rawValue.lowercased() }
+  var extra: Extra? { Extra(rawValue: code) }
   var id: String { rawValue }
 }
 @MainActor final class Controller: ObservableObject {
@@ -23,7 +28,7 @@ enum Tool: String, CaseIterable, Identifiable {
   @Published var automatic = !UserDefaults.standard.bool(forKey: "disableAutomaticUpdates") {
     didSet { UserDefaults.standard.set(!automatic, forKey: "disableAutomaticUpdates") }
   }
-  var savedURL: String { summaries[.codex]?.apiURL ?? summaries[.claude]?.apiURL ?? baseURL }
+  var savedURL: String { installed.first.flatMap { summaries[$0]?.apiURL } ?? baseURL }
   var changedURL: Bool { address != savedURL }
   func changeAddress(_ text: String) throws {
     let normalized = try endpoint(text)
@@ -102,6 +107,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var found = Set<Tool>()
     if Engine.installed { found.insert(.codex) }
     if Claude.detected { found.insert(.claude) }
+    for t in Tool.allCases where t.extra?.detected == true { found.insert(t) }
     selected.formUnion(found.subtracting(detected))
     detected = found
   }
@@ -109,7 +115,12 @@ enum Tool: String, CaseIterable, Identifiable {
     checkTools()
     for tool in Tool.allCases {
       do {
-        let state = try tool == .codex ? Store().status() : Claude().status()
+        let state: (Summary?, Bool)
+        if let extra = tool.extra {
+          state = try ToolStore(extra).status()
+        } else {
+          state = try tool == .codex ? Store().status() : Claude().status()
+        }
         summaries[tool] = state.0
         if state.1 { issues[tool] = conflict.message }
       } catch { issues[tool] = reason(error) }
@@ -167,7 +178,9 @@ enum Tool: String, CaseIterable, Identifiable {
         do {
           if tool == targets.first { try await Task.sleep(nanoseconds: 450_000_000) }
           let preview: Summary
-          if tool == .codex {
+          if tool.extra != nil {
+            preview = try await ToolStore.verify(token, base: url)
+          } else if tool == .codex {
             preview = Summary(try await Network.fetch(token, base: url, checkEngine: false))
           } else {
             preview = try await Claude.verify(token, base: url)
@@ -218,11 +231,13 @@ enum Tool: String, CaseIterable, Identifiable {
       do {
         let result: ResultInfo
         let adding = summaries[t] == nil
-        if t == .codex {
-          let keyToUse = try adding && token == nil ? Claude().key(for: address) : token
+        let keyToUse = try adding && token == nil ? ToolStore.sharedKey(for: address) : token
+        if let extra = t.extra {
+          result = try await ToolStore(extra).update(keyToUse, base: address, adding: adding)
+        } else if t == .codex {
           result = try await Store().update(keyToUse, base: address, adding: adding)
         } else {
-          result = try await Claude().update(token, base: address, adding: adding)
+          result = try await Claude().update(keyToUse, base: address, adding: adding)
         }
         summaries[t] = result.info
         connected.insert(t)
@@ -259,7 +274,13 @@ enum Tool: String, CaseIterable, Identifiable {
     var restored: [String] = []
     for t in installed where tools.contains(t) {
       do {
-        if t == .codex { try Store().restore() } else { try Claude().restore() }
+        if let extra = t.extra {
+          try ToolStore(extra).restore()
+        } else if t == .codex {
+          try Store().restore()
+        } else {
+          try Claude().restore()
+        }
         selected.remove(t)
         connected.remove(t)
         summaries[t] = nil
