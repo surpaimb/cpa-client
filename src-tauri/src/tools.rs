@@ -603,6 +603,9 @@ mod tests {
                         .unwrap()
                     }
                 }
+                // update() acquires the per-profile lock before save(). This also
+                // prepares the private journal and state directory.
+                let guard = p.lock().unwrap();
                 let before = Files::get(t, &p).unwrap();
                 let mut s = select(
                     json!({"data":[{"id":"gpt-image-1"},{"id":"b"},{"id":DEFAULT},{"id":"b"}]}),
@@ -653,6 +656,7 @@ mod tests {
                 )
                 .unwrap();
                 let changed = Files::get(t, &p).unwrap();
+                drop(guard);
                 assert!(changed != files);
                 fs::write(p.config(), "{}").unwrap();
                 assert!(restore_at(t, &p).is_err());

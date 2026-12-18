@@ -12,6 +12,7 @@ on:
       - 'script/smoke_macos.sh'
       - 'script/test_update.sh'
       - 'script/test_claude.*'
+      - 'script/test_tools.sh'
       - 'macos/**'
       - 'src/**'
       - 'src-tauri/**'
@@ -115,6 +116,8 @@ jobs:
           hdiutil verify -quiet "build/CPA-$CPA_VERSION-macos-universal.dmg"
       - name: Check Claude Code configuration against an isolated Messages gateway
         run: ./script/test_claude.sh --mock-only
+      - name: Verify tool icons, credential helpers, model sync, conflicts and rollback
+        run: ./script/test_tools.sh
       - name: Install from DMG and verify the app window
         timeout-minutes: 5
         run: ./script/smoke_macos.sh "build/CPA-$CPA_VERSION-macos-universal.dmg"
