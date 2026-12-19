@@ -3,8 +3,8 @@
   --navy: #0b1e3b;
   --copy: #354258;
   --blue: #06f;
-  --unit: clamp(10.8px, min(1vw, 1.5vh), 15.36px);
-  --unit: clamp(10.8px, min(1vw, 1.5svh), 15.36px);
+  --unit: clamp(10.4px, min(1vw, 1.335vh), 15.36px);
+  --unit: clamp(10.4px, min(1vw, 1.335svh), 15.36px);
   font: var(--unit)/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   color: var(--ink);
   background: white;
@@ -137,6 +137,72 @@ section p { margin: .48rem 0 1.65rem .99rem; font-size: 1.45rem; color: var(--co
 .download:active { transform: scale(.98); }
 footer { margin-top: 1.35rem; padding-bottom: .55rem; font-size: 1.45rem; color: #263246; }
 .release-links, .legal { justify-content: center; }
+.linkrow { width: min(72.5rem, 92%); margin: clamp(10px, 1.45svh, 18px) auto 12px; }
+.linkrow h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1em;
+  font-size: clamp(15px, 1.37rem, 19px);
+  font-weight: 550;
+  color: #60718a;
+  letter-spacing: .1em;
+  line-height: 1.5;
+}
+.linkrow h2::before, .linkrow h2::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #d0ddec 80%);
+}
+.linkrow h2::after { transform: rotate(180deg); }
+.linkgrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: clamp(10px, 1.55vh, 18px) auto 0;
+  width: 98%;
+  column-gap: 2px;
+}
+.linkgrid a {
+  position: relative;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 88px;
+  color: #213753;
+  border-radius: 16px;
+  font-size: clamp(15px, 1.31rem, 19px);
+  font-weight: 590;
+  line-height: 1.28;
+  white-space: nowrap;
+  letter-spacing: -.02em;
+  padding: 6px 0 8px;
+  transition: background .17s, color .17s;
+}
+.linkgrid img {
+  width: clamp(46px, 4.5rem, 62px);
+  height: clamp(46px, 4.5rem, 62px);
+  object-fit: contain;
+  transition: transform .17s;
+  filter: drop-shadow(0 3px 4px #0b26410d);
+}
+/* Compensate for the different amounts of padding in the original logos. */
+.linkgrid img[src$="/cc-switch.png"] { scale: 1.28; }
+.linkgrid img[src$="/new-api.png"] { scale: 1.31; }
+.linkgrid img[src$="/cherry-studio.png"] { scale: .99; }
+.linkgrid img[src$="/opencode.svg"] { scale: .94; }
+.linkgrid a:is(:hover, :focus-visible) { background: #eaf3ff; color: #0459ca; }
+.linkgrid a:is(:hover, :focus-visible) img { transform: translateY(-3px); }
+.linkgrid .arrow {
+  position: absolute;
+  right: .6em;
+  top: .6em;
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  transition: opacity .17s;
+}
+.linkgrid a:is(:hover, :focus-visible) .arrow { opacity: 1; }
 .legal {
   flex-wrap: wrap;
   column-gap: 1.2em;
@@ -170,13 +236,21 @@ dialog button .icon { width: 24px; height: 24px; }
 dialog ol { margin: 0; padding-left: 1.35em; }
 .hint { font-size: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #dbe5f1; }
 @media (min-width: 821px) {
-  .halo { width: 17.8rem; margin-bottom: 3.3rem; }
+  main { padding-top: clamp(0px, (100svh - 76rem) * .29, 7rem); }
+  .halo { width: 14.5rem; margin: 1.25rem auto 2.45rem; }
+  .halo::before { top: -10.5rem; transform: translateX(-50%) scale(.88); }
+  .intro { margin: .85rem auto 2.2rem; }
+  footer { margin-top: 1.12rem; }
 }
-@media (min-width: 821px) and (min-height: 800px) {
-  main { padding-top: clamp(0px, (100svh - 66.67rem) * .28, 7rem); }
+@media (min-width: 821px) and (max-height: 800px) {
+  .halo { width: 13rem; margin-top: .8rem; margin-bottom: 2.15rem; }
+  .linkrow { margin: 6px auto; }
+  .linkgrid { margin-top: 7px; }
 }
 @media (max-width: 820px) {
   :root { --unit: 10px; }
+  .linkgrid { width: 100%; }
+  .linkgrid a { font-size: 14px; }
   .platforms { width: 94%; gap: 1.3rem; }
   .halo { width: 16rem; }
   section { padding: 1.7rem; }
@@ -210,7 +284,13 @@ dialog ol { margin: 0; padding-left: 1.35em; }
   .system { gap: 1.15rem; }
   section p { font-size: 1.45rem; margin-top: .6rem; margin-bottom: 1.5rem; }
   .download { font-size: 1.7rem; min-height: 4.9rem; border-radius: 1.3rem; }
-  .legal { margin-top: .5rem; }
+  .linkrow { width: min(94%, 440px); margin: 1.4rem auto 1.3rem; }
+  .linkrow h2 { font-size: 16px; }
+  .linkgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; margin-top: 13px; }
+  .linkgrid a { font-size: clamp(13px, 3.7vw, 16px); min-height: 87px; gap: 9px; }
+  .linkgrid img { width: 46px; height: 46px; }
+  .legal { margin-top: 5px; padding: 0 8px; line-height: 1.5; font-size: 12px; column-gap: .9em; }
+  .legal p:last-child a { min-height: 36px; }
   footer { margin-top: 1.6rem; font-size: clamp(13px, 3.6vw, 15px); }
   .release-links a::before { margin: 0 .42em 0 .92em; }
 }
@@ -222,4 +302,7 @@ dialog ol { margin: 0; padding-left: 1.35em; }
   .detected { font-size: 1.2rem; }
   section p { font-size: 1.35rem; }
 }
-@media (prefers-reduced-motion: reduce) { .download { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .download, .linkgrid a, .linkgrid img, .linkgrid .arrow { transition: none; }
+  .linkgrid a:is(:hover, :focus-visible) img { transform: none; }
+}

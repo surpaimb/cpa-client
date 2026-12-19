@@ -26,3 +26,11 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 按[发布约定](sync/)推送版本标签，GitHub Actions 会构建并发布两个安装包。服务器校验通过后会在 `releases/` 下生成版本目录并切换 `current` 链接。首页和 `/downloads/` 优先读取 `releases/current/index.html`，首次同步前使用静态预览页。旧版的带版本号下载链接保持可用。
 
 发布安装包无需修改 HTML 或 Nginx。页面布局、系统要求、签名提示等文本有变动时，仍需单独更新页面模板和静态资源。
+
+## 友情链接
+
+首页在版本说明与备案信息之间展示六个项目。图标从本站 [downloads/links/](downloads/links/) 加载，只有点击链接才会打开外部网站。展示链接不代表项目方已达成合作或通过兼容性验证。
+
+图标来源为 [Modelflare](https://modelflare.dev/favicon.svg)、[New API](https://github.com/QuantumNous/new-api/blob/main/web/public/logo.png)、[Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/assets/logo.svg)、[CC Switch](https://github.com/farion1231/cc-switch/blob/main/src-tauri/icons/icon.png)、[OpenCode](../public/tools/opencode.svg) 和 [Cherry Studio](https://github.com/CherryHQ/cherry-studio/blob/main/build/icon.png)。各品牌标识归相应权利人所有。
+
+更新链接时请同步部署图标、样式、静态首页和发布模板，并用当前安装包信息重新渲染线上首页。增减图标文件时还需更新 [Nginx 静态文件白名单](nginx/downloads.inc)，检查配置后再重载。

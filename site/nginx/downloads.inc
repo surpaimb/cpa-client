@@ -45,6 +45,13 @@ location = /downloads/cpa.png {
     add_header Cache-Control "public, max-age=86400";
     limit_except GET { deny all; }
 }
+location ~ "^/downloads/links/(?:modelflare\.svg|new-api\.png|sub2api\.svg|cc-switch\.png|opencode\.svg|cherry-studio\.png)$" {
+    try_files $uri =404;
+    types { image/png png; image/svg+xml svg; }
+    add_header X-Content-Type-Options nosniff;
+    add_header Cache-Control "public, max-age=86400";
+    limit_except GET { deny all; }
+}
 location = /downloads/update.json {
     try_files /releases/current/update.json =404;
     types { }
