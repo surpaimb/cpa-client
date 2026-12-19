@@ -38,6 +38,15 @@ const href = "cpaclient://setup?url=" + encodeURIComponent(apiBase);
 | Codex 备用方式 | 两次都返回普通列表时，仅对两次都明确声明 `openai-response` 的模型使用本机 `codex debug models --bundled` 中同名的可见条目。 | 需要可检测到的新版 Codex。只提供聊天接口、未声明能力、重名、未在内置目录出现的模型不会凭名称猜测。 |
 | Claude Code | 优先验证 `/v1/messages/count_tokens`。计数路由返回 404 或 405 时，可选用列表中明确声明 `anthropic` 的候选。实际会话仍需要 `/v1/messages`。 | 认证、限流或服务故障不会触发替代验证。配置检查不发送付费对话，配置成功后请用真实工具新建会话。 |
 
+### EtherGate
+
+开发版适配仅对规范化后的 `https://ethergate.cn/v1` 生效。选择预设后保留这个地址，两个工具共用同一服务商的 Key。不要手动把 `/anthropic` 填入服务商地址。
+
+- **Codex** 先读取授权列表，再取 Codex 目录。检测到 CLI 时使用它的版本号。没有版本号时使用 `client_version=0.0.0` 请求相同结构，仍只展示授权列表和可见目录的交集。其他网关继续使用 `format=codex` 作为无版本时的备用参数。
+- **Claude Code** 使用 `https://ethergate.cn/anthropic` 作为工具地址，请求 `POST /anthropic/v1/messages`。该网关没有计数接口，配置时要求授权列表中恰好有一条 `deepseek-official/deepseek-flash`。缺少权限、标识重复或网关报错时保留原配置。凭据助手按同一工具地址校验。
+
+Windows 已用隔离配置和真实临时 Key 验证 Codex CLI 与 Claude Code 的短对话、同步和恢复。测试使用 DeepSeek Flash。macOS 已完成双架构本地回归。
+
 ### New API
 
 在 [v1.0.0-rc.53](https://github.com/QuantumNous/new-api/releases/tag/v1.0.0-rc.53) 的本地新实例上，用 New API 类型渠道、同一把临时客户端 Key，以及可控的本地上游，验证了 macOS 开发版配置、刷新、两个 CLI 的请求和分开恢复。测试覆盖一个受控渠道配置，未测真实模型推理、不同分组的全部组合或站点的计费准确性。

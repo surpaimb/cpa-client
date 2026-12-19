@@ -70,12 +70,32 @@ fn pretty(v: &Value) -> R<String> {
 fn scope(p: &Paths, base: &str) -> String {
     hash(format!("{}\n{base}", p.id).as_bytes())
 }
+// Keep the shared account address for key binding. Only Messages uses this prefix.
+fn messages_base(base: &str) -> R<&str> {
+    if base == catalog::ETHERGATE {
+        return Ok("https://ethergate.cn/anthropic");
+    }
+    base.strip_suffix("/v1").ok_or_else(|| "Claude Code 接口地址需以 /v1 结尾".into())
+}
+
+fn ethergate_model(data: &Value) -> R<&'static str> {
+    // EtherGate has no count_tokens route. Only use its known Messages route
+    // when the authenticated catalog grants access to this exact model.
+    const FLASH: &str = "deepseek-official/deepseek-flash";
+    if catalog::list_ok(data) && data["data"].as_array().is_some_and(|rows|
+        rows.iter().filter(|m| m["id"] == FLASH).count() == 1)
+    {
+        return Ok(FLASH);
+    }
+    Err("当前 Key 暂无可用于 Claude Code 的 EtherGate 模型，已保留原配置".into())
+}
+
 fn configure(doc: &mut Value, p: &Paths, s: &Summary, exe: &Path) -> R<()> {
     let path = exe.to_str().ok_or(IO)?.replace('\\', "/");
     if !exe.is_absolute() || path.chars().any(|c| c.is_control() || "\"%!$\u{60}".contains(c)) {
         return Err("请将 CPA 安装到不含特殊字符的路径".into());
     }
-    let gateway = s.api_url.strip_suffix("/v1").ok_or("Claude Code 接口地址需以 /v1 结尾")?;
+    let gateway = messages_base(&s.api_url)?;
     doc["apiKeyHelper"] = json!(format!("\"{path}\" --claude-auth {}", scope(p, &s.api_url)));
     // Claude Code removes redundant model overrides on launch.
     doc.as_object_mut().ok_or(FORMAT)?.remove("model");
@@ -101,7 +121,7 @@ pub fn auth(tag: &str) -> R<SecretString> {
     let pr = load(&p)?;
     if tag != scope(&p, &pr.summary.api_url) { return Err("请重新启动 Claude Code".into()); }
     if let Ok(url) = std::env::var("ANTHROPIC_BASE_URL") {
-        if pr.summary.api_url.strip_suffix("/v1") != Some(url.trim_end_matches('/')) {
+        if messages_base(&pr.summary.api_url)? != url.trim_end_matches('/') {
             return Err(CONFLICT.into());
         }
     }
@@ -139,6 +159,11 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
     let data = catalog::model_list(&client, &base, token).await?;
     let models = candidates(&data);
     if models.is_empty() { return Err("当前 Key 暂无可用模型".into()); }
+    if base == catalog::ETHERGATE {
+        let model = ethergate_model(&data)?.to_string();
+        return Ok(Summary { models: vec![model.clone()], model, api_url: base,
+            total: models.len(), ..Default::default() });
+    }
     // Only a missing count route can use an explicit Messages declaration.
     // Verification never generates billable replies.
     let declared = catalog::declared_models(&data, "anthropic");
@@ -197,9 +222,11 @@ fn save(p: &Paths, old: Option<&[u8]>, raw: Option<&[u8]>, key: &SecretString,
     let installed = if syncing {
         let pr = prior.as_ref().ok_or(BAD)?;
         if pr.summary.api_url != summary.api_url { return Err(CONFLICT.into()); }
-        if pr.summary.model == summary.model {
+        let gateway = messages_base(&summary.api_url)?;
+        if pr.summary.model == summary.model && doc["env"][ENV[0]] == gateway {
             std::str::from_utf8(raw.ok_or(CONFLICT)?).map_err(|_| FORMAT)?.to_owned()
         } else {
+            doc["env"][ENV[0]] = json!(gateway);
             for name in &ENV[1..] { doc["env"][*name] = json!(summary.model); }
             pretty(&doc)?
         }
@@ -253,6 +280,19 @@ pub fn restore(p: &Paths) -> R<()> {
 mod tests {
     use super::*;
     use std::fs;
+    #[test]
+    fn ethergate_messages_are_bound_to_the_exact_gateway_and_grant() {
+        assert_eq!(messages_base(catalog::ETHERGATE).unwrap(), "https://ethergate.cn/anthropic");
+        assert_eq!(messages_base("https://ethergate.cn/custom/v1").unwrap(), "https://ethergate.cn/custom");
+        let model = "deepseek-official/deepseek-flash";
+        let row = json!({"id":model});
+        assert_eq!(ethergate_model(&json!({"data":[row]})).unwrap(), model);
+        for invalid in [json!({"data":[{"id":"deepseek/deepseek-flash"}]}),
+                        json!({"data":[row,row]}), json!({"data":[row],"error":{}}),
+                        json!({"data":[row],"success":false})] {
+            assert!(ethergate_model(&invalid).is_err());
+        }
+    }
     #[test]
     fn verifies_only_declared_messages_if_counting_is_absent() {
         use std::io::{BufRead, BufReader, Read, Write};

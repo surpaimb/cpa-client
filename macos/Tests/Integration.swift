@@ -22,6 +22,24 @@ import Foundation
     }
   }
   static func run() throws {
+    try require(Network.catalogQuery(base: etherGateURL, version: "") ==
+      URLQueryItem(name: "client_version", value: "0.0.0"), "EtherGate without Codex")
+    try require(Network.catalogQuery(base: etherGateURL, version: "0.178.0-alpha.5") ==
+      URLQueryItem(name: "client_version", value: "0.178.0-alpha.5"), "Codex CLI version")
+    for other in [baseURL, "https://ethergate.cn.example/v1", "https://ethergate.cn/custom/v1"] {
+      try require(Network.catalogQuery(base: other, version: "") ==
+        URLQueryItem(name: "format", value: "codex"), "unrelated catalog")
+      try require(try Claude.messagesBase(other) == String(other.dropLast(3)), "unrelated Messages")
+    }
+    try require(try Claude.messagesBase(etherGateURL) == "https://ethergate.cn/anthropic", "Messages")
+    let flash = "deepseek-official/deepseek-flash"
+    let row = ["id": flash]
+    try require(try Claude.etherGateModel(["data": [row]]) == flash, "Messages grant")
+    for invalid: Object in [["data": [["id": "deepseek/deepseek-flash"]]], ["data": [row, row]],
+                             ["data": [row], "error": [:]], ["data": [row], "success": false]] {
+      try expectFailure { _ = try Claude.etherGateModel(invalid) }
+    }
+    print("EtherGate catalog, Messages address and grant checks passed")
     let cases = try JSONDecoder().decode([[String?]].self,
       from: Data(contentsOf: URL(fileURLWithPath: "script/setup-cases.json")))
     for row in cases {

@@ -13,7 +13,7 @@ enum Tool: String, CaseIterable, Identifiable {
 enum Gateway {
   static let presets = [
     (name: "CPA", url: baseURL),
-    (name: "EtherGate", url: "https://ethergate.cn/v1"),
+    (name: "EtherGate", url: etherGateURL),
     (name: "88API", url: "https://api.88api.net/v1"),
     (name: "无限星河", url: "https://infistar.cc/v1"),
   ]
