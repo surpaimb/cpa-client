@@ -84,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   func applicationDidFinishLaunching(_ notification: Notification) {
     setupMenus()
     window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 478, height: 592),
+      contentRect: NSRect(x: 0, y: 0, width: 478, height: 630),
       styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.title = "CPA"

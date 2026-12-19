@@ -85,6 +85,19 @@ import Foundation
         }
         try check(try helper(tag), "credential helper")
         try check(!(try helper("wrong")), "wrong audience")
+        let originalProfile = try Data(contentsOf: store.file(.profile))
+        let originalCompanion = try contents(companion)
+        var alternate = info
+        alternate.apiURL = "https://api.88api.net/v1"
+        _ = try store.locked { try t.apply(alternate, key: "other-fixture", exe: exe) }
+        try check(!(try helper(tag)), "old helper must not read a different provider's key")
+        try check(try store.priorAddresses() == [baseURL], "saved gateway")
+        try check(try ToolStore.sharedKey(for: baseURL, preferred: store) == fixture, "original key")
+        try t.restore()
+        try check(try Data(contentsOf: store.file(.profile)) == originalProfile, "restore profile")
+        try check(try Data(contentsOf: config) == first, "restore previous config")
+        try check(try contents(companion) == originalCompanion, "restore companion")
+        try check(try helper(tag), "previous helper after restore")
         info.visible = ["other"]
         info.model = "other"
         _ = try store.locked { try t.apply(info, key: fixture, exe: exe) }

@@ -92,7 +92,8 @@ pub fn info() -> R<Status> {
         read(&p.config()).and_then(|raw| settings(raw.as_deref()))
             .and_then(|v| check_owned(&v, Some(pr))).err()
     });
-    Ok(Status { detected: crate::detection::claude(), configured: profile.is_some(),
+    Ok(Status {
+        history: p.prior_addresses()?, detected: crate::detection::claude(), configured: profile.is_some(),
         summary: profile.as_ref().map(|pr| pr.summary.clone()), warning })
 }
 pub fn auth(tag: &str) -> R<SecretString> {
@@ -176,8 +177,7 @@ pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary
     let syncing = change.is_none();
     let (key, base) = match change {
         Some((Some(k), url)) => (k, url),
-        Some((None, url)) if prior.is_none() => (crate::tools::saved_key(&url)?, url),
-        Some((None, _)) => return Err("Claude Code 已配置，请刷新".into()),
+        Some((None, url)) => (crate::tools::switch_key(&p, &url, prior.as_ref().map(|s| &s.summary))?, url),
         None => {
             let pr = prior.as_ref().ok_or("请先配置 Claude Code")?;
             (SecretString::new(pr.key.clone()), pr.summary.api_url.clone())
@@ -219,7 +219,8 @@ fn save(p: &Paths, old: Option<&[u8]>, raw: Option<&[u8]>, key: &SecretString,
     let blob = protect(&Zeroizing::new(serde_json::to_vec(&pr).map_err(|_| BAD)?), true)?;
     check_path(&p.home)?;
     std::fs::create_dir_all(&p.home).map_err(|_| IO)?;
-    p.commit(&[(Target::State, old, Some(&blob)), (Target::Config, raw, Some(pr.installed.as_bytes()))])?;
+    let previous = prior.as_ref().map(|s| s.summary.api_url.as_str()).filter(|url| *url != summary.api_url);
+    p.commit_gateway(&[(Target::State, old, Some(&blob)), (Target::Config, raw, Some(pr.installed.as_bytes()))], previous)?;
     Ok(summary)
 }
 
@@ -324,6 +325,25 @@ mod tests {
         assert_eq!(doc["env"]["OTHER"], "1");
         assert!(text.contains("https://example.org/abc\""));
         assert!(!apply().unwrap().changed);
+        let previous = fs::read(p.state()).unwrap();
+        {
+            let _guard = p.lock().unwrap();
+            let next = Summary { api_url: "https://infistar.cc/v1".into(), model: "test-next".into(), ..Default::default() };
+            save(&p, Some(&previous), Some(text.as_bytes()), &SecretString::new("second-fixture"),
+                next, Path::new(r"C:\Test App\CPA.exe"), false).unwrap();
+        }
+        let prior = p.archived_key("https://example.org/abc/v1").unwrap().unwrap();
+        assert_eq!(prior.expose_secret(), "unit-fixture");
+        assert!(p.archived_key("https://example.org/v1").unwrap().is_none());
+        let switched = fs::read_to_string(p.config()).unwrap();
+        fs::write(p.config(), format!("{switched}\n")).unwrap();
+        assert!(restore(&p).is_err());
+        assert_eq!(fs::read_to_string(p.config()).unwrap(), format!("{switched}\n"));
+        fs::write(p.config(), switched).unwrap();
+        restore(&p).unwrap();
+        assert_eq!(fs::read(p.state()).unwrap(), previous);
+        assert_eq!(fs::read_to_string(p.config()).unwrap(), text);
+        assert_eq!(fs::read(codex.config()).unwrap(), b"untouched");
         {
             let _guard = p.lock().unwrap();
             let state = read(&p.state()).unwrap().unwrap();

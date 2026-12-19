@@ -183,7 +183,8 @@ extension Store {
     let data = try Vault.seal(state, tag: "state:" + id)
     let models = try catalog.data
     try privateDir(home)
-    try commit([(.models, oldModels, models), (.profile, old, data), (.config, config, newConfig)])
+    try commit([(.models, oldModels, models), (.profile, old, data), (.config, config, newConfig)],
+      switchingFrom: previous.map { $0.info.apiURL ?? baseURL }.flatMap { $0 != address ? $0 : nil })
     return ResultInfo(
       info: summary, changed: newConfig != config || models != oldModels || key != nil)
   }

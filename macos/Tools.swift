@@ -171,12 +171,27 @@ struct ToolStore {
       return pr
     }
   }
-  static func sharedKey(for address: String) throws -> String {
+  // Archived credentials are available only to explicit setup, never to a running tool helper.
+  private struct Saved: Decodable { let info: Summary; let key: String }
+  private static func archived(_ store: Store, base: String) throws -> String? {
+    guard let blob = try store.savedGateway(base) else { return nil }
+    let prefix = store.id.hasPrefix("claude-") ? "claude:" : store.id.contains("-") ? "tool:" : "state:"
+    let record = try Vault.open(Saved.self, blob, tag: prefix + store.id)
+    guard (record.info.apiURL ?? baseURL) == base else { throw invalidState }
+    return record.key
+  }
+  static func sharedKey(for address: String, preferred: Store? = nil) throws -> String {
     let base = try endpoint(address)
+    if let preferred, let key = try archived(preferred, base: base) { return key }
     if let key = try? Store().codexKey(for: base) { return key }
     if let key = try? Claude().key(for: base) { return key }
     for tool in Extra.allCases {
       if let pr = try? ToolStore(tool).saved(), pr.info.apiURL == base { return pr.key }
+    }
+    var stores = [try Store(), try Store(claude: true)]
+    stores += Extra.allCases.compactMap { try? ToolStore($0).store }
+    for store in stores {
+      if let key = try? archived(store, base: base) { return key }
     }
     throw Failure("当前地址没有可复用的 Key，请重新输入。")
   }
@@ -274,11 +289,11 @@ struct ToolStore {
     }
     return try ToolFiles(config: encodeJSON(doc), companion: companion)
   }
-  private func commit(_ before: ToolFiles, _ after: ToolFiles, old: Data?, new: Data?) throws {
+  private func commit(_ before: ToolFiles, _ after: ToolFiles, old: Data?, new: Data?, switchingFrom: String? = nil) throws {
     var changes: [(Slot, Data?, Data?)] = [(.config, before.config, after.config)]
     if tool != .openclaw { changes.append((.companion, before.companion, after.companion)) }
     changes.append((.profile, old, new))
-    try store.commit(changes)
+    try store.commit(changes, switchingFrom: switchingFrom)
   }
   func update(_ newKey: String?, base: String, adding: Bool) async throws -> ResultInfo {
     let (old, files) = try store.locked { (try contents(store.file(.profile)), try readFiles()) }
@@ -308,7 +323,8 @@ struct ToolStore {
       key: key, info: info, original: prior?.original ?? before, installed: installed)
     try privateDir(store.home)
     if tool == .opencode { try privateDir(store.file(.companion).deletingLastPathComponent()) }
-    try commit(before, installed, old: old, new: Vault.seal(pr, tag: tag))
+    try commit(before, installed, old: old, new: Vault.seal(pr, tag: tag),
+      switchingFrom: prior?.info.apiURL.flatMap { $0 != info.apiURL ? $0 : nil })
     return ResultInfo(info: info, changed: before != installed || prior?.key != key)
   }
   func restore() throws {

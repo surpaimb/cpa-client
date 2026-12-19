@@ -403,10 +403,16 @@ mod tests {
     }
     #[test]
     fn installed_codex_can_parse_local_intersection() {
-        if codex_exe().is_none() { return; }
-        let ids = BTreeSet::from([DEFAULT.to_owned(), "unknown-fixture".to_owned()]);
+        let Some(exe) = codex_exe() else { return };
+        // The installed engine may predate our preferred model.
+        let home = tempfile::tempdir().unwrap();
+        let (ok, text) = engine_output(&exe, home.path(), true).unwrap();
+        assert!(ok);
+        let local = Catalog::parse(serde_json::from_str(&text).unwrap(), None).unwrap();
+        let selected = local.preferred();
+        let ids = BTreeSet::from([selected.clone(), "unknown-fixture".to_owned()]);
         let catalog = bundled_catalog(ids).unwrap();
-        assert_eq!(catalog.visible, [DEFAULT]);
+        assert_eq!(catalog.visible, [selected]);
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         assert!(rt.block_on(catalog.for_installed_engine()).is_ok());
     }

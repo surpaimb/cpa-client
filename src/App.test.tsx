@@ -91,6 +91,8 @@ test("one credential, checked tools only, model count, restore", async () => {
   await u.click(button);
   expect(api.apply).toHaveBeenCalledWith("fixture", catalog.api_url);
   await waitFor(() => expect(screen.queryByLabelText("API Key")).toBeNull());
+  expect(screen.getByRole("checkbox")).not.toBeChecked();
+  await u.click(screen.getByRole("checkbox"));
   expect(screen.getByText("同步模型")).toBeEnabled();
   await u.click(screen.getByText("恢复原配置"));
   expect(api.restore).not.toHaveBeenCalled();
@@ -159,6 +161,7 @@ test("changing gateway clears the previous input and verifies only a fresh key",
   expect(screen.queryByLabelText("API Key")).toBeNull();
   await u.click(screen.getByLabelText("展开 Key 设置"));
   const input = screen.getByLabelText("API Key");
+  await u.click(screen.getByRole("checkbox", { name: "Codex" }));
   await u.type(input, "old");
   await screen.findByText("已连接 CPA");
   await u.click(screen.getByRole("button", { name: "设置 API URL 和自动更新" }));
@@ -171,12 +174,16 @@ test("changing gateway clears the previous input and verifies only a fresh key",
   expect(api.apply).not.toHaveBeenCalled();
   vi.mocked(api.verify).mockResolvedValueOnce({ ...catalog, api_url: other });
   vi.mocked(api.apply).mockResolvedValueOnce({ ...catalog, api_url: other });
+  expect(screen.getByRole("checkbox", { name: "Codex" })).not.toBeChecked();
+  await u.click(screen.getByRole("checkbox", { name: "Codex" }));
   await u.type(input, "fresh");
-  await screen.findByText("已连接 CPA");
+  await screen.findByText("已连接 自定义");
   expect(api.verify).toHaveBeenLastCalledWith("fresh", other);
-  await u.click(screen.getByRole("button", { name: "更换 Key 并配置" }));
+  await u.click(screen.getByRole("button", { name: /^一键配置/ }));
+  expect(api.apply).not.toHaveBeenCalled();
+  await u.click(screen.getByText("确认配置"));
   expect(api.apply).toHaveBeenCalledWith("fresh", other);
-  await screen.findByText("同步模型");
+  await waitFor(() => expect(screen.getByText("一键配置")).toBeDisabled());
 });
 const versionButton = () => screen.getByRole("button", { name: "当前版本 v" + version + "，检查更新" });
 test("version is local, repeated manual checks never install, and a changed release requires new consent", async () => {
@@ -281,9 +288,10 @@ test("add Claude Code with a native saved key and independently restore only Cla
   render(<App />);
   await screen.findByText("已保存");
   expect(screen.queryByLabelText("API Key")).toBeNull();
-  expect(screen.getByLabelText("Claude Code")).toBeChecked();
+  expect(screen.getByLabelText("Claude Code")).not.toBeChecked();
+  await u.click(screen.getByLabelText("Claude Code"));
   await u.click(screen.getByText("一键配置"));
-  await screen.findByText("同步模型");
+  await waitFor(() => expect(screen.getByText("一键配置")).toBeDisabled());
   expect(api.claudeApply).toHaveBeenCalledWith(null, catalog.api_url);
   expect(api.apply).not.toHaveBeenCalled();
   expect(api.sync).not.toHaveBeenCalled();
@@ -308,7 +316,7 @@ test("only Claude selected works without Codex catalog and reopens after auth fa
   await u.type(screen.getByLabelText("API Key"), "fixture");
   await screen.findByText("已连接 CPA");
   await u.click(screen.getByText("一键配置"));
-  await screen.findByText("同步模型");
+  await waitFor(() => expect(screen.getByText("一键配置")).toBeDisabled());
   expect(api.claudeApply).toHaveBeenCalledWith("fixture", catalog.api_url);
   expect(api.verify).not.toHaveBeenCalled();
   expect(api.apply).not.toHaveBeenCalled();
@@ -343,6 +351,12 @@ test("adds detected tools using the saved connection and leaves both originals a
   vi.mocked(api.claudeStatus).mockResolvedValueOnce(saved);
   vi.mocked(api.toolStatus).mockResolvedValue({ ...saved, configured: false, summary: null });
   render(<App />);
+  await screen.findByText("已保存");
+  for (const name of ["OpenCode", "OpenClaw", "Pi"]) {
+    const checkbox = screen.getByRole("checkbox", { name });
+    expect(checkbox).not.toBeChecked();
+    await u.click(checkbox);
+  }
   await screen.findByText(/仅新增 3/);
   expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
   await u.click(screen.getByText("一键配置"));
@@ -378,4 +392,93 @@ test.each([true, false])("provider address requires explicit confirmation (%s)",
   }
   expect(api.apply).not.toHaveBeenCalled();
   expect(api.sync).not.toHaveBeenCalled();
+});
+
+const infistar = "https://infistar.cc/v1";
+const api88 = "https://api.88api.net/v1";
+const existing = (url: string) => ({
+  detected: true, configured: true, summary: { ...catalog, api_url: url }, warning: null,
+});
+
+test.each([[api88, "88API"], [infistar, "无限星河"]])("configures only Claude at %s", async (url, label) => {
+  const u = userEvent.setup();
+  vi.mocked(api.status).mockResolvedValueOnce(existing(catalog.api_url));
+  vi.mocked(api.claudeStatus).mockResolvedValueOnce(existing(catalog.api_url));
+  vi.mocked(api.claudeVerify).mockResolvedValueOnce({ ...claudeCatalog, api_url: url });
+  vi.mocked(api.claudeApply).mockResolvedValueOnce({ ...claudeCatalog, api_url: url });
+  render(<App />);
+  const select = await screen.findByLabelText("选择服务商");
+  await screen.findByText("已保存");
+  expect(select).toHaveValue(catalog.api_url);
+  await u.selectOptions(select, url);
+  expect(screen.getAllByRole("checkbox").every((c) => !(c as HTMLInputElement).checked)).toBe(true);
+  await u.type(screen.getByLabelText("API Key"), "fixture");
+  await u.click(screen.getByRole("checkbox", { name: "Claude Code" }));
+  await screen.findByText("已连接 " + label);
+  await u.click(screen.getByText("一键配置"));
+  expect(api.claudeApply).not.toHaveBeenCalled();
+  expect(api.claudeVerify).toHaveBeenCalledWith("fixture", url);
+  expect(api.verify).not.toHaveBeenCalled();
+  await u.click(screen.getByText("取消"));
+  expect(api.claudeApply).not.toHaveBeenCalled();
+  await u.click(screen.getByText("一键配置"));
+  await u.click(screen.getByText("确认配置"));
+  await screen.findByText("已配置 · " + label);
+  expect(select).toHaveValue(url);
+  expect(screen.getByRole("checkbox", { name: "Claude Code" })).not.toBeChecked();
+  expect(screen.getByText("已配置 · CPA")).toBeVisible();
+  expect(api.claudeApply).toHaveBeenCalledWith("fixture", url);
+  expect(api.apply).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("API Key")).toBeNull();
+  vi.mocked(api.claudeStatus).mockResolvedValueOnce(existing(catalog.api_url));
+  await u.click(screen.getByLabelText("恢复 Claude Code 原配置"));
+  expect(screen.getByText("Claude Code → CPA")).toBeVisible();
+  await u.click(screen.getByText("确认恢复"));
+  await waitFor(() => expect(screen.getAllByText("已配置 · CPA")).toHaveLength(2));
+  expect(api.claudeRestore).toHaveBeenCalledOnce();
+  expect(api.restore).not.toHaveBeenCalled();
+});
+
+test("mixed startup restores CPA as the default and scopes saved credentials", async () => {
+  const u = userEvent.setup();
+  vi.mocked(api.status).mockResolvedValueOnce(existing(api88));
+  vi.mocked(api.claudeStatus).mockResolvedValueOnce(existing(catalog.api_url));
+  vi.mocked(api.claudeApply).mockResolvedValueOnce({ ...claudeCatalog, api_url: api88 });
+  render(<App />);
+  await screen.findByText("已保存");
+  const select = screen.getByLabelText("选择服务商");
+  expect(select).toHaveValue(catalog.api_url);
+  await u.selectOptions(select, infistar);
+  await u.type(screen.getByLabelText("API Key"), "discard");
+  await u.selectOptions(select, api88);
+  expect(screen.queryByLabelText("API Key")).toBeNull();
+  await u.click(screen.getByRole("checkbox", { name: "Claude Code" }));
+  await u.click(screen.getByText("一键配置"));
+  expect(api.claudeApply).not.toHaveBeenCalled();
+  await u.click(screen.getByText("确认配置"));
+  await waitFor(() => expect(api.claudeApply).toHaveBeenCalledWith(null, api88));
+  expect(api.claudeSync).not.toHaveBeenCalled();
+  expect(api.claudeVerify).not.toHaveBeenCalled();
+  expect(api.apply).not.toHaveBeenCalled();
+  await u.selectOptions(select, catalog.api_url);
+  expect(screen.queryByLabelText("API Key")).toBeNull();
+  await u.selectOptions(select, infistar);
+  expect(screen.getByLabelText("API Key")).toHaveValue("");
+});
+
+test("switching while verifying ignores stale results and clears the draft", async () => {
+  const u = userEvent.setup();
+  let finish!: (s: typeof catalog) => void;
+  vi.mocked(api.verify).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  render(<App />);
+  await screen.findByText("已检测到");
+  await u.type(screen.getByLabelText("API Key"), "example");
+  await waitFor(() => expect(api.verify).toHaveBeenCalledOnce());
+  await u.selectOptions(screen.getByLabelText("选择服务商"), api88);
+  await act(async () => finish(catalog));
+  expect(screen.getByLabelText("API Key")).toHaveValue("");
+  expect(screen.getByLabelText("Codex")).not.toBeChecked();
+  expect(screen.getByText("一键配置")).toBeDisabled();
+  expect(screen.queryByText("已连接 CPA")).toBeNull();
+  expect(api.apply).not.toHaveBeenCalled();
 });

@@ -219,7 +219,7 @@ struct Claude {
     try privateDir(store.home)
     try store.commit([
       (.profile, old, try Vault.seal(profile, tag: tag)), (.config, raw, installed),
-    ])
+    ], switchingFrom: prior?.info.apiURL.flatMap { $0 != address ? $0 : nil })
     return ResultInfo(info: info, changed: installed != raw || prior?.key != key)
   }
   func restore() throws {

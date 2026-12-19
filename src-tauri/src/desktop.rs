@@ -85,8 +85,7 @@ async fn apply(key: Option<SecretString>, api_url: String) -> R<Summary> {
     let key = match key {
         Some(k) => k,
         None => {
-            if profile::info()?.configured { return Err("Codex 已配置，请刷新".into()); }
-            crate::tools::saved_key(&api_url)?
+            crate::tools::switch_key(&Paths::current()?, &api_url, profile::info()?.summary.as_ref())?
         }
     };
     profile::update(Some((key, api_url))).await

@@ -8,6 +8,7 @@ export type Summary = {
   pending: boolean;
 };
 export type Status = {
+  history?: string[];
   configured: boolean;
   detected: boolean;
   summary: Summary | null;

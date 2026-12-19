@@ -10,6 +10,30 @@ enum Tool: String, CaseIterable, Identifiable {
   var extra: Extra? { Extra(rawValue: code) }
   var id: String { rawValue }
 }
+enum Gateway {
+  static let presets = [
+    (name: "CPA", url: baseURL),
+    (name: "88API", url: "https://api.88api.net/v1"),
+    (name: "无限星河", url: "https://infistar.cc/v1"),
+  ]
+  static func name(_ url: String) -> String {
+    presets.first { $0.url == url }?.name ?? "自定义"
+  }
+  static func label(_ url: String) -> String {
+    let name = name(url)
+    return name == "自定义" ? (URL(string: url)?.host ?? url) : name
+  }
+}
+extension Tool {
+  func storage() throws -> Store {
+    if let extra { return try ToolStore(extra).store }
+    return try Store(claude: self == .claude)
+  }
+  func status() throws -> (Summary?, Bool) {
+    if let extra { return try ToolStore(extra).status() }
+    return try self == .codex ? Store().status() : Claude().status()
+  }
+}
 @MainActor final class Controller: ObservableObject {
   @Published var input = "" { didSet { if oldValue != input { validate() } } }
   @Published var selected = Set<Tool>() { didSet { if ready && !key.isEmpty { validate() } } }
@@ -30,16 +54,29 @@ enum Tool: String, CaseIterable, Identifiable {
   @Published var automatic = !UserDefaults.standard.bool(forKey: "disableAutomaticUpdates") {
     didSet { UserDefaults.standard.set(!automatic, forKey: "disableAutomaticUpdates") }
   }
-  var savedURL: String { installed.first.flatMap { summaries[$0]?.apiURL } ?? baseURL }
-  var changedURL: Bool { address != savedURL }
+  @Published var history: [Tool: [String]] = [:]
+  var savedURL: String {
+    if installed.contains(where: { url($0) == baseURL }) { return baseURL }
+    return installed.first.map(url) ?? baseURL
+  }
+  func url(_ t: Tool) -> String { summaries[t]?.apiURL ?? baseURL }
+  func saved(_ target: String) -> Bool {
+    installed.contains { url($0) == target || history[$0]?.contains(target) == true }
+  }
+  var changedURL: Bool { !saved(address) && (configured || address != baseURL) }
+  var provider: String { Gateway.name(address) }
   func changeAddress(_ text: String) throws {
     let normalized = try endpoint(text)
     if normalized != address {
+      verification?.cancel()
       input = ""
+      selected.removeAll()
       address = normalized
-      expanded = true
+      previews.removeAll()
+      issues.removeAll()
+      expanded = !saved(normalized)
       failed = false
-      message = changedURL ? "请重新输入此地址的 Key，配置后生效。" : ""
+      message = expanded ? "请填写该服务商的 Key，勾选要配置的工具。" : "勾选要配置的工具，其他工具不变。"
     }
     settings = false
   }
@@ -99,20 +136,20 @@ enum Tool: String, CaseIterable, Identifiable {
   }
   var key: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
   var configured: Bool { !summaries.isEmpty }
-  var current: Bool { configured && key.isEmpty && !changedURL }
+  var current: Bool { saved(address) && key.isEmpty }
   var installed: [Tool] { Tool.allCases.filter { summaries[$0] != nil } }
   var chosen: [Tool] { Tool.allCases.filter { selected.contains($0) } }
-  var additions: [Tool] { chosen.filter { summaries[$0] == nil } }
-  var syncing: Bool { current && additions.isEmpty }
+  var additions: [Tool] { chosen.filter { summaries[$0] == nil || url($0) != address } }
+  var syncing: Bool { current && !chosen.isEmpty && additions.isEmpty }
   var folded: Bool { current && !expanded }
-  var shown: [Tool: Summary] { current ? summaries : previews }
-  var isConnected: Bool { connected.contains { summaries[$0]?.apiURL == address } }
+  var shown: [Tool: Summary] { current ? summaries.filter { url($0.key) == address } : previews }
+  var isConnected: Bool { connected.contains { url($0) == address } }
   var enabled: Bool {
     ready && !busy && !checking && !selected.isEmpty && (current || !previews.isEmpty)
   }
   var hint: String {
     if checking { return "正在验证…" }
-    if !previews.isEmpty { return "已连接 CPA" }
+    if !previews.isEmpty { return "已连接 " + provider }
     if !key.isEmpty { return selected.isEmpty ? "请勾选工具" : "验证未通过" }
     return "由 Mac 登录钥匙串保护"
   }
@@ -121,24 +158,20 @@ enum Tool: String, CaseIterable, Identifiable {
     if Engine.installed { found.insert(.codex) }
     if Claude.detected { found.insert(.claude) }
     for t in Tool.allCases where t.extra?.detected == true { found.insert(t) }
-    selected.formUnion(found.subtracting(detected))
+    if !ready { selected = found }
     detected = found
   }
   func start() {
     checkTools()
     for tool in Tool.allCases {
       do {
-        let state: (Summary?, Bool)
-        if let extra = tool.extra {
-          state = try ToolStore(extra).status()
-        } else {
-          state = try tool == .codex ? Store().status() : Claude().status()
-        }
+        let state = try tool.status()
+        if state.0 != nil { history[tool] = try tool.storage().priorAddresses() }
         summaries[tool] = state.0
         if state.1 { issues[tool] = conflict.message }
       } catch { issues[tool] = reason(error) }
     }
-    selected.formUnion(installed)
+    if configured { selected.removeAll() }
     address = savedURL
     ready = true
     report([])
@@ -170,7 +203,7 @@ enum Tool: String, CaseIterable, Identifiable {
       + Tool.allCases.compactMap { t in
         issues[t].map { t.rawValue + " · " + $0 }
       }).joined(separator: "\n")
-    if issues.values.contains(where: { $0.contains("Key") }) { expanded = true }
+    if issues.contains(where: { url($0.key) == address && $0.value.contains("Key") }) { expanded = true }
   }
   private func validate() {
     verification?.cancel()
@@ -209,14 +242,23 @@ enum Tool: String, CaseIterable, Identifiable {
       }
     }
   }
+  var targets: [Tool] { current && !additions.isEmpty ? additions : chosen }
+  var needsConfirmation: Bool {
+    targets.contains { summaries[$0] != nil && url($0) != address } ||
+      (address != baseURL && !key.isEmpty && !saved(address))
+  }
   func act() {
     guard enabled else { return }
-    let targets = current && !additions.isEmpty ? additions : chosen
+    let batch = targets
     let token = key.isEmpty ? nil : key
-    Task { _ = await update(targets, token: token) }
+    let destination = address
+    Task {
+      guard key == (token ?? ""), address == destination, batch == targets else { return }
+      _ = await update(batch, token: token, explicit: true)
+    }
   }
   func manualRefresh() {
-    guard current && !busy else { return }
+    guard key.isEmpty && configured && !busy else { return }
     Task { _ = await update(installed, token: nil) }
   }
   private func autoRefresh() async {
@@ -226,11 +268,11 @@ enum Tool: String, CaseIterable, Identifiable {
       if delay > 0 {
         try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
       }
-      guard !Task.isCancelled, current, !busy, !settings, !inspecting, !showVersion else { return }
+      guard !Task.isCancelled, key.isEmpty, !busy, !settings, !inspecting, !showVersion else { return }
       targets = await update(targets.filter { summaries[$0] != nil }, token: nil)
     }
   }
-  private func update(_ targets: [Tool], token: String?) async -> [Tool] {
+  private func update(_ targets: [Tool], token: String?, explicit: Bool = false) async -> [Tool] {
     guard !busy, !targets.isEmpty else { return [] }
     busy = true
     defer { busy = false }
@@ -242,7 +284,9 @@ enum Tool: String, CaseIterable, Identifiable {
       do {
         let result: ResultInfo
         let adding = summaries[t] == nil
-        let keyToUse = try adding && token == nil ? ToolStore.sharedKey(for: address) : token
+        let switching = !adding && url(t) != address
+        let useSaved = explicit && token == nil && (adding || switching)
+        let keyToUse = try useSaved ? ToolStore.sharedKey(for: address, preferred: t.storage()) : token
         if let extra = t.extra {
           result = try await ToolStore(extra).update(keyToUse, base: address, adding: adding)
         } else if t == .codex {
@@ -251,6 +295,7 @@ enum Tool: String, CaseIterable, Identifiable {
           result = try await Claude().update(keyToUse, base: address, adding: adding)
         }
         summaries[t] = result.info
+        if explicit { history[t] = try t.storage().priorAddresses() }
         connected.insert(t)
         issues[t] = nil
         done.append(t)
@@ -263,9 +308,11 @@ enum Tool: String, CaseIterable, Identifiable {
     }
     var notes: [String] = []
     if !done.isEmpty {
-      input = ""
-      expanded = false
-      address = savedURL
+      if explicit {
+        input = ""
+        selected.subtract(done)
+        expanded = false
+      }
       if !restart.isEmpty {
         notes.append("已更新，请重启 " + restart.map(\.rawValue).joined(separator: "、") + "。")
       } else if summaries[.codex]?.pending == true {
@@ -294,12 +341,15 @@ enum Tool: String, CaseIterable, Identifiable {
         }
         selected.remove(t)
         connected.remove(t)
-        summaries[t] = nil
-        issues[t] = nil
+        let state = try t.status()
+        summaries[t] = state.0
+        history[t] = try t.storage().priorAddresses()
+        issues[t] = state.1 ? conflict.message : nil
         restored.append(t.rawValue)
       } catch { issues[t] = reason(error) }
     }
-    address = savedURL
+    selected.removeAll()
+    if !saved(address) { address = savedURL }
     expanded = false
     report(restored.isEmpty ? [] : ["已恢复原配置，请重启 " + restored.joined(separator: "、") + "。"])
   }
