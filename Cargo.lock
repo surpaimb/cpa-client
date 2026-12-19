@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "cpa-cloud-employee-config"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "dirs 6.0.0",
  "employee-config-core",

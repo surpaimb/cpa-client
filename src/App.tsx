@@ -2,10 +2,21 @@ import { useEffect, useState, useRef } from "react";
 import { version as clientVersion } from "../package.json";
 import * as api from "./api";
 import type { Status, Summary } from "./types";
+import cpaIcon from "../src-tauri/icons/icon.png";
 import "./styles.css";
 
 const defaultURL = "https://cpa.aishui.ren/v1";
+const gateways = [
+  { name: "CPA", url: defaultURL },
+  { name: "EtherGate", url: "https://ethergate.cn/v1" },
+  { name: "88API", url: "https://api.88api.net/v1" },
+  { name: "无限星河", url: "https://infistar.cc/v1" },
+];
+const preset = (url: string) => gateways.find((g) => g.url === url);
+const gatewayName = (url: string) => preset(url)?.name ?? url.replace(/^https?:\/\//, "");
 const shapes = {
+  gateway: "M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.1M7 16.5h.1",
+  stars: "M10 4q-1 7-8 8 7 1 8 8 1-7 8-8-7-1-8-8ZM19 2v6M16 5h6M19 17v4M17 19h4",
   cycle: "M3.8 10a8.3 8.3 0 0 1 14.5-3.4L21 9m0-6v6h-6m5.2 5a8.3 8.3 0 0 1-14.5 3.4L3 15m0 6v-6h6",
   latest: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12.4l3 3 6-6.5",
   upgrade: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16.5v-9m-4 4 4-4 4 4",
@@ -52,7 +63,10 @@ const byTool = <V,>(fn: (t: Tool, i: number) => V) =>
 const statusOf = (t: Tool) =>
   t === "codex" ? api.status() : t === "claude" ? api.claudeStatus() : api.toolStatus(t);
 const savedBase = (states: Record<Tool, Status>) =>
-  tools.map((t) => states[t].summary?.api_url).find(Boolean) ?? defaultURL;
+  tools.some((t) => states[t].summary?.api_url === defaultURL)
+    ? defaultURL : tools.map((t) => states[t].summary?.api_url).find(Boolean) ?? defaultURL;
+const hasKey = (states: Record<Tool, Status>, url: string) =>
+  tools.some((t) => states[t].configured && (states[t].summary?.api_url === url || states[t].history?.includes(url)));
 const empty: Status = { configured: false, detected: false, summary: null, warning: null };
 const none = byTool<boolean>(() => false);
 const authError = (e: string) => /Key|认证失败/.test(e);
@@ -72,7 +86,7 @@ export default function App() {
   const [action, setAction] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState<"models" | "restore" | "settings" | null>(null);
+  const [panel, setPanel] = useState<"models" | "restore" | "settings" | "setup" | "switch" | null>(null);
   const [base, setBase] = useState(defaultURL);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState("");
@@ -87,18 +101,23 @@ export default function App() {
   const installed = tools.filter((t) => states[t].configured);
   const configured = installed.length > 0;
   const savedURL = savedBase(states);
-  const changedURL = base !== savedURL;
+  const saved = hasKey(states, base);
+  const changedURL = !saved && (configured || base !== defaultURL);
+  const provider = preset(base)?.name ?? "自定义";
+  const active = useRef({ base, urls: byTool((t) => states[t].summary?.api_url) });
+  active.current = { base, urls: byTool((t) => states[t].summary?.api_url) };
   const updating = action === "install";
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = !!action;
   const token = key.trim();
   const chosen = tools.filter((t) => selected[t]);
-  const additions = chosen.filter((t) => !states[t].configured);
-  const current = configured && !token && !changedURL;
+  const additions = chosen.filter((t) => states[t].summary?.api_url !== base);
+  const switching = additions.some((t) => states[t].configured);
+  const current = saved && !token;
   const adding = current && additions.length > 0;
   const folded = current && !expanded;
   const verifiedAny = chosen.some((t) => !!verified[t]);
-  const info = (t: Tool) => (token ? verified[t] : changedURL ? null : states[t].summary);
+  const info = (t: Tool) => (token ? verified[t] : states[t].summary?.api_url === base ? states[t].summary : null);
   const catalogs = tools.filter((t) => info(t));
   const single = catalogs.length === 1 && !adding ? info(catalogs[0]) : null;
   const visible = tools.filter(
@@ -191,17 +210,21 @@ export default function App() {
     }, 15000);
     return () => clearInterval(timer);
   }, [automatic]);
+  function chooseGateway(url: string) {
+    if (url === base) return;
+    edit("");
+    setVerified({});
+    setSelected({ ...none });
+    setExpanded(!hasKey(states, url));
+    setIssues({});
+    setError("");
+    setBase(url);
+    setMessage(hasKey(states, url) ? "勾选要配置的工具，其他工具不变。" : "请填写该服务商的 Key，勾选要配置的工具。");
+  }
   async function saveURL() {
     try {
       const next = await api.normalizeURL(draft);
-      if (next !== base) {
-        edit("");
-        setExpanded(true);
-        setVerified({});
-        setBase(next);
-        setError("");
-        setMessage(next !== savedURL ? "请重新输入此地址的 Key，配置后生效。" : "");
-      }
+      chooseGateway(next);
       setPanel(null);
     } catch (e) {
       setInvalid(msg(e));
@@ -216,23 +239,32 @@ export default function App() {
       if (initialized) return;
       const pair = await Promise.allSettled(tools.map(statusOf));
       if (!live || initialized) return;
+      initialized = true;
+      const suggested = await api.windowReady().catch((e) => {
+        if (live) setError(msg(e));
+        return null;
+      });
+      if (!live) return;
       tools.forEach((t, i) => (pairFailed[t] = pair[i].status === "rejected"));
       const next = byTool((_, i) => {
         const r = pair[i];
         return r.status === "fulfilled" ? r.value : { ...empty, warning: msg(r.reason) };
       });
-      initialized = true;
       setStates(next);
       setBase(savedBase(next));
-      setSelected(byTool((t) => next[t].configured || next[t].detected));
+      setSelected(tools.some((t) => next[t].configured) ? { ...none } : byTool((t) => next[t].detected));
       setIssues(byTool((t) => next[t].warning ?? ""));
+      if (suggested) {
+        setDraft(suggested);
+        setPanel("setup");
+      }
       setLoaded(true);
     }
     void initialize();
     function synced(t: Tool, s: Summary) {
       if (!live) return;
       setStates((prev) => ({ ...prev, [t]: { ...prev[t], configured: true, summary: s, warning: null } }));
-      if (!initialized || pairFailed[t]) {
+      if ((!initialized || pairFailed[t]) && active.current.base === (s.api_url ?? defaultURL)) {
         setSelected((prev) => ({ ...prev, [t]: true }));
         setBase(s.api_url ?? defaultURL);
         pairFailed[t] = false;
@@ -246,7 +278,7 @@ export default function App() {
       if (!live) return;
       setIssues((prev) => ({ ...prev, [t]: e }));
       setConnected((prev) => ({ ...prev, [t]: false }));
-      if (authError(e)) setExpanded(true);
+      if (authError(e) && active.current.urls[t] === active.current.base) setExpanded(true);
     }
     const stop = api.watch(
       (s) => synced("codex", s),
@@ -262,9 +294,6 @@ export default function App() {
       stop();
     };
   }, []);
-  useEffect(() => {
-    if (loaded) void api.windowReady().catch((e) => setError(msg(e)));
-  }, [loaded]);
   useEffect(() => {
     if (!token || !chosen.length) {
       setCheckingKey(false);
@@ -312,7 +341,7 @@ export default function App() {
         tools.map(async (t) => (t === "codex" ? api.detectCodex() : (await statusOf(t)).detected)),
       );
       setStates((prev) => byTool((t, i) => ({ ...prev[t], detected: list[i] })));
-      setSelected((prev) => byTool((t, i) => prev[t] || list[i]));
+      setSelected((prev) => byTool((t, i) => prev[t] || (!configured && list[i])));
       if (!list.some(Boolean)) setMessage("未检测到 Codex，安装后请重新检测。");
     } catch (e) {
       setError(msg(e));
@@ -329,11 +358,17 @@ export default function App() {
     }
     setKey(s);
   }
-  const syncing = current && !adding;
+  const syncing = current && !adding && chosen.length > 0;
   const ready = loaded && !busy && chosen.length > 0 && (current || (!!token && !checkingKey && verifiedAny));
+  const batch = adding ? additions : chosen;
+  function submit() {
+    if (!ready) return;
+    if (switching || (token && base !== defaultURL && !saved)) setPanel("switch");
+    else void run();
+  }
   async function run(restore = false) {
     if (busy || !loaded) return;
-    const targets = restore ? installed.filter((t) => restoreSet[t]) : adding ? additions : chosen;
+    const targets = restore ? installed.filter((t) => restoreSet[t]) : batch;
     if (!targets.length) return;
     setPanel(null);
     setAction(restore ? "restore" : syncing ? "sync" : "apply");
@@ -347,7 +382,7 @@ export default function App() {
       try {
         if (restore) {
           await (t === "codex" ? api.restore() : t === "claude" ? api.claudeRestore() : api.toolRestore(t));
-          next[t] = { ...states[t], configured: false, summary: null, warning: null };
+          next[t] = await statusOf(t);
           restart.push(t);
         } else {
           if (token && !verified[t]) throw issues[t] ?? "验证未通过";
@@ -358,7 +393,10 @@ export default function App() {
                 : t === "claude"
                   ? api.claudeApply(token || null, base)
                   : api.toolApply(t, token || null, base));
-          next[t] = { ...states[t], configured: true, summary: s, warning: null };
+          const previous = states[t].summary?.api_url;
+          const history = previous && previous !== s.api_url
+            ? [...(states[t].history ?? []), previous] : states[t].history;
+          next[t] = { ...states[t], history, configured: true, summary: s, warning: null };
           if (s.changed) restart.push(t);
         }
         delete failures[t];
@@ -375,10 +413,9 @@ export default function App() {
     if (successes.length) {
       setKey("");
       setVerified({});
-      setBase(savedBase(next));
+      if (restore && !hasKey(next, base)) setBase(savedBase(next));
       setExpanded(errors.some(authError));
-      if (restore)
-        setSelected((prev) => ({ ...prev, ...Object.fromEntries(successes.map((t) => [t, false])) }));
+      setSelected(restore ? { ...none } : byTool((t) => selected[t] && !successes.includes(t)));
       const names = successes.map((t) => name[t]).join("、");
       setMessage(
         (restore ? "已恢复 " : syncing ? "已同步 " : "已配置 ") +
@@ -394,10 +431,12 @@ export default function App() {
     } else if (errors.some(authError)) setExpanded(true);
     setAction("");
   }
+  const panelTitle = panel === "switch" ? "确认使用 " + provider + "？" : panel === "setup" ? "确认使用这个网关？" :
+    panel === "settings" ? "设置" : panel === "models" ? "工具模型" : "恢复原配置？";
   const statusLabel = installed.some((t) => connected[t] && states[t].summary?.api_url === base)
-    ? "已连接 CPA"
+    ? "已连接 " + provider
     : "已保存";
-  const tip = adding
+  const tip = switching ? "仅切换勾选的工具，原配置将自动备份。" : adding
     ? additions.length > 1
       ? "仅新增 " + additions.length + " 个工具，已有配置保留"
       : "仅新增 " +
@@ -421,7 +460,6 @@ export default function App() {
         setPanel("settings");
       }}
     >
-      <span>{base.replace(/^https?:\/\//, "")}</span>
       <Icon name="settings" />
     </button>
   );
@@ -490,15 +528,38 @@ export default function App() {
         </div>
         <span className={"badge" + (current && !focusError && !adding ? " good" : "")}>
           <i />
-          {focusError ? "需检查" : current && !adding ? "已配置" : "待配置"}
+          {focusError ? "需检查" : current && !adding && installed.some((t) => states[t].summary?.api_url === base) ? "已配置" : "待配置"}
         </span>
       </header>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) void run();
+          submit();
         }}
       >
+        <div className="gateway">
+          <div className="gateway-pick">
+            <span className="gateway-icon" data-provider={provider} aria-hidden="true">
+              {provider === "CPA" ? <img src={cpaIcon} alt="" width={32} height={32} />
+                : provider === "EtherGate" ? "EG" : provider === "88API" ? "88" : <Icon name={provider === "无限星河" ? "stars" : "gateway"} />}
+            </span>
+            <div><b>{provider}</b><small title={base}>{base}</small></div>
+            <Icon name="down" />
+            <select aria-label="选择服务商" title={"服务商 · " + base} disabled={!loaded || busy}
+              value={preset(base)?.url ?? "custom"}
+              onChange={(e) => {
+                if (e.target.value === "custom") {
+                  setDraft(preset(base) ? "" : base);
+                  setInvalid("");
+                  setPanel("settings");
+                } else chooseGateway(e.target.value);
+              }}>
+              {gateways.map((g) => <option key={g.url} value={g.url}>{g.name} · {new URL(g.url).host}</option>)}
+              <option value="custom">自定义地址…</option>
+            </select>
+          </div>
+          {settingsButton}
+        </div>
         {folded ? (
           <div className="connection">
             <button
@@ -512,7 +573,6 @@ export default function App() {
               <Icon name={statusLabel === "已保存" ? "lock" : "check"} />
               {statusLabel}
             </button>
-            {settingsButton}
             <button
               type="button"
               title="更换 Key"
@@ -527,8 +587,7 @@ export default function App() {
           <>
             <div className="key-label">
               <label htmlFor="api-key">API Key</label>
-              {settingsButton}
-              {configured && (
+                {configured && (
                 <button
                   type="button"
                   title="收起并取消更改"
@@ -536,7 +595,7 @@ export default function App() {
                   disabled={busy}
                   onClick={() => {
                     edit("");
-                    setBase(savedURL);
+                    if (!saved) chooseGateway(savedURL);
                     setExpanded(false);
                   }}
                 >
@@ -554,7 +613,7 @@ export default function App() {
                 spellCheck={false}
                 value={key}
                 onChange={(e) => edit(e.target.value)}
-                placeholder={configured && !changedURL ? "已加密保存，粘贴新 Key 可更换" : "粘贴您的 CPA Key"}
+                placeholder={configured && !changedURL ? "已加密保存，粘贴新 Key 可更换" : base === defaultURL ? "粘贴您的 CPA Key" : "粘贴此网关的 Key"}
                 disabled={busy || !loaded}
               />
               {key ? (
@@ -578,7 +637,7 @@ export default function App() {
                   : checkingKey
                     ? "正在验证…"
                     : verifiedAny
-                      ? "已连接 CPA"
+                      ? "已连接 " + provider
                       : "验证未通过"
                 : "仅保存在此 Windows 账户下"}
             </div>
@@ -614,24 +673,26 @@ export default function App() {
         </div>
         <div className="tool-list">
           {(showAll ? tools : visible).map((t) => (
-            <label key={t} className={"tool" + (selected[t] ? " selected" : "")}>
+            <div key={t} className="tool-row">
+            <label className={"tool" + (selected[t] ? " selected" : "")}>
               <img
                 className={"tool-icon " + t}
                 alt=""
                 src={"/tools/" + t + (t === "codex" || t === "claude" ? ".png" : ".svg")}
               />
+              <span className="tool-detail">
               <b>{name[t]}</b>
-              <em className={issues[t] ? "error" : ""}>
+              <em title={states[t].summary?.api_url} className={issues[t] ? "error" : ""}>
                 {!loaded
                   ? "检测中"
                   : issues[t]
                     ? "需检查"
                     : states[t].configured
-                      ? "已配置"
+                      ? "已配置 · " + gatewayName(states[t].summary?.api_url ?? defaultURL)
                       : states[t].detected
                         ? "已检测到"
                         : "可预配置"}
-              </em>
+              </em></span>
               <input
                 type="checkbox"
                 checked={selected[t]}
@@ -647,6 +708,12 @@ export default function App() {
                 aria-label={name[t]}
               />
             </label>
+            {states[t].configured && <button type="button" className="undo-one"
+              aria-label={"恢复 " + name[t] + " 原配置"} title={"恢复 " + name[t] + " 原配置"} disabled={busy}
+              onClick={() => { setRestoreSet({ ...none, [t]: true }); setPanel("restore"); }}>
+              <Icon name="history" />
+            </button>}
+            </div>
           ))}
         </div>
         <button
@@ -669,9 +736,10 @@ export default function App() {
               ? "正在配置…"
               : syncing
                 ? "同步模型"
-                : configured && token
+                : saved && token
                   ? "更换 Key 并配置"
                   : "一键配置"}
+          {!busy && batch.length > 0 && <span className="batch-count">· {batch.length} 项</span>}
         </button>
       </form>
       <div role="status" className={error || focusError ? "message error" : "message"}>
@@ -700,15 +768,41 @@ export default function App() {
       <dialog
         ref={dialog}
         onCancel={() => setPanel(null)}
-        aria-label={panel === "settings" ? "设置" : panel === "models" ? "模型目录" : "恢复配置确认"}
+        aria-label={panel === "models" ? "模型目录" : panel === "restore" ? "恢复配置确认" : panelTitle}
       >
         <div className="dialog-head">
-          <b>{panel === "settings" ? "设置" : panel === "models" ? "工具模型" : "恢复原配置？"}</b>
+          <b>{panelTitle}</b>
           <button title="关闭" aria-label="关闭" onClick={() => setPanel(null)}>
             <Icon name="close" />
           </button>
         </div>
-        {panel === "settings" ? (
+        {panel === "switch" ? (
+          <div className="preferences">
+            <strong className="setup-address">{base}</strong>
+            <p>{batch.map((t) => name[t]).join("、")} 的请求将发往此地址。配置前自动备份，其他工具保持不变。</p>
+            <div className="choices">
+              <button autoFocus onClick={() => setPanel(null)}>取消</button>
+              <button className="confirm" disabled={!ready} onClick={() => void run()}>确认配置</button>
+            </div>
+          </div>
+        ) : panel === "setup" ? (
+          <div className="preferences">
+            <strong className="setup-address">{draft}</strong>
+            <p>请核对服务商公布的地址。配置后，所选工具会将请求和相关项目内容发往这里。</p>
+            <div className="choices">
+              <button autoFocus onClick={() => setPanel(null)}>取消</button>
+              <button className="confirm" onClick={() => {
+                edit("");
+                setSelected({ ...none });
+                setVerified({});
+                setExpanded(true);
+                setBase(draft);
+                setMessage("请填写该服务商的 Key，勾选要配置的工具。");
+                setPanel(null);
+              }}>确认地址</button>
+            </div>
+          </div>
+        ) : panel === "settings" ? (
           <div className="preferences">
             <form
               onSubmit={(e) => {
@@ -740,7 +834,7 @@ export default function App() {
                 }}
               />
               <small className={invalid ? "error" : ""} role="status">
-                {invalid || "更换地址需重新输入 Key，一键配置后生效。"}
+                {invalid || "仅复用同一地址的 Key，确认配置后生效。"}
               </small>
               <div className="choices">
                 <button className="confirm" disabled={!draft.trim()}>
@@ -797,15 +891,16 @@ export default function App() {
           </>
         ) : (
           <>
-            <p>恢复所选工具接入 CPA 前的配置，并移除该工具保存的 Key。其他工具保持不变。</p>
+            <p>恢复到上一次切换前的配置。未切换过的工具将恢复到接入前，其他工具保持不变。</p>
             {installed.map((t) => (
               <label key={t} className="restore-tool">
                 <input
                   type="checkbox"
+                  aria-label={name[t]}
                   checked={restoreSet[t]}
                   onChange={(e) => setRestoreSet({ ...restoreSet, [t]: e.target.checked })}
                 />
-                {name[t]}
+                {name[t]} → {states[t].history?.length ? gatewayName(states[t].history![states[t].history!.length-1]) : "接入前"}
               </label>
             ))}
             <div className="choices">

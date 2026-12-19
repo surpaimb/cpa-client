@@ -5,7 +5,7 @@ import type { Summary, Status } from "./types";
 export const normalizeURL = (apiUrl: string) => invoke<string>("normalize_api_url", { apiUrl });
 export const updates = () => invoke<{ version: string; latest: string | null }>("check_update");
 export const installUpdate = (version: string) => invoke<void>("install_update", { version });
-export const windowReady = () => invoke<void>("window_ready");
+export const windowReady = () => invoke<string | null>("window_ready");
 export const detectCodex = () => invoke<boolean>("detect_codex");
 export const openGuide = () => invoke<void>("open_codex_guide");
 export const status = () => invoke<Status>("status");

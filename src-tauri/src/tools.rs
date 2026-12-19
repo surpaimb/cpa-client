@@ -314,6 +314,7 @@ impl Files {
         old: Option<&[u8]>,
         new: Option<&[u8]>,
         next: &Files,
+        previous: Option<&str>,
     ) -> R<()> {
         let mut parts = vec![(
             Target::Config,
@@ -328,7 +329,7 @@ impl Files {
             ));
         }
         parts.push((Target::State, old, new));
-        p.commit(&parts)
+        p.commit_gateway(&parts, previous)
     }
 }
 // Remove empty parent objects only when CPA created them, preserving unrelated edits.
@@ -368,6 +369,7 @@ pub fn info(t: Tool) -> R<Status> {
         .as_ref()
         .and_then(|r| Files::get(t, &p).and_then(|f| f.validate(t, Some(r))).err());
     Ok(Status {
+        history: p.prior_addresses()?,
         detected: t.detected(),
         configured: rec.is_some(),
         summary: rec.as_ref().map(|r| r.summary.clone()),
@@ -406,6 +408,17 @@ pub fn auth(name: &str, tag: &str) -> R<()> {
             .map_err(|_| IO)?;
     }
     Ok(())
+}
+pub fn switch_key(p: &Paths, base: &str, prior: Option<&Summary>) -> R<SecretString> {
+    let url = catalog::endpoint(base)?;
+    if prior.is_some_and(|s| s.api_url == url) { return Err("已配置，请刷新再试".into()); }
+    if let Some(key) = p.archived_key(&url)? { return Ok(key); }
+    if let Ok(key) = saved_key(&url) { return Ok(key); }
+    for candidate in [Paths::current(), Paths::claude()].into_iter()
+        .chain(TOOLS.into_iter().map(|t| t.paths())).flatten() {
+        if let Ok(Some(key)) = candidate.archived_key(&url) { return Ok(key); }
+    }
+    Err("当前地址没有可复用的 Key，请重新输入。".into())
 }
 pub fn saved_key(base: &str) -> R<SecretString> {
     let url = catalog::endpoint(base)?;
@@ -499,8 +512,7 @@ pub async fn update(t: Tool, change: Option<(Option<SecretString>, String)>) -> 
     files.validate(t, prior.as_ref())?;
     let (key, base) = match change {
         Some((Some(key), base)) => (key, base),
-        Some((None, base)) if prior.is_none() => (saved_key(&base)?, base),
-        Some((None, _)) => return Err("已配置，请刷新再试".into()),
+        Some((None, base)) => (switch_key(&p, &base, prior.as_ref().map(|s| &s.summary))?, base),
         None => {
             let pr = prior.as_ref().ok_or("请先配置工具")?;
             (
@@ -563,7 +575,8 @@ fn save(
     if Files::get(t, p)? != *files {
         return Err(CONFLICT.into());
     }
-    files.commit(t, p, old, Some(&blob), &rec.installed)?;
+    let previous = prior.as_ref().map(|s| s.summary.api_url.as_str()).filter(|url| *url != summary.api_url);
+    files.commit(t, p, old, Some(&blob), &rec.installed, previous)?;
     Ok(summary)
 }
 pub fn restore(t: Tool) -> R<()> {
@@ -576,7 +589,7 @@ fn restore_at(t: Tool, p: &Paths) -> R<()> {
     let current = Files::get(t, p)?;
     current.validate(t, Some(&rec))?;
     let after = current.restore(t, &rec.original)?;
-    current.commit(t, p, Some(&old), None, &after)
+    current.commit(t, p, Some(&old), None, &after, None)
 }
 
 #[cfg(test)]
@@ -643,6 +656,19 @@ mod tests {
                 if existing {
                     assert_eq!(parse(&files.config).unwrap()["other"], true)
                 }
+                let previous = fs::read(p.state()).unwrap();
+                let mut alternate = s.clone();
+                alternate.api_url = "https://api.88api.net/v1".to_string();
+                save(t, &p, Some(&previous), &files, &SecretString::new("alternate-fixture"),
+                     alternate, &exe).unwrap();
+                drop(guard);
+                assert_eq!(p.prior_addresses().unwrap(), vec![catalog::BASE]);
+                let original_key = p.archived_key(catalog::BASE).unwrap().unwrap();
+                assert_eq!(original_key.expose_secret(), key.expose_secret());
+                restore_at(t, &p).unwrap();
+                assert_eq!(fs::read(p.state()).unwrap(), previous);
+                assert!(Files::get(t, &p).unwrap() == files);
+                let guard = p.lock().unwrap();
                 s.model = "b".into();
                 s.models = vec!["b".into()];
                 save(

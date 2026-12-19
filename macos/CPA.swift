@@ -41,10 +41,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
   let controller = Controller()
   var window: NSWindow!
   var item: NSStatusItem?
+  private var queuedAddress: String?
+  private var presentingAddress = false
+
+  func application(_ application: NSApplication, open urls: [URL]) {
+    guard urls.count == 1, let address = setupAddress(urls[0].absoluteString),
+      queuedAddress == nil, !presentingAddress else { return }
+    queuedAddress = address
+    if window != nil { presentAddress() }
+  }
+
+  private func presentAddress() {
+    guard let address = queuedAddress else { return }
+    queuedAddress = nil
+    showPanel()
+    guard controller.ready, !controller.busy, !controller.installing,
+      !controller.inspecting, !controller.settings, !controller.checkingUpdate,
+      controller.input.isEmpty, !controller.changedURL, window.attachedSheet == nil else {
+      controller.message = "请先完成当前操作，再从服务商网站打开链接。"
+      return
+    }
+    presentingAddress = true
+    controller.inspecting = true
+    let prompt = NSAlert()
+    prompt.messageText = "确认使用这个网关？"
+    prompt.informativeText = address + "\n\n请核对服务商公布的地址。配置后，所选工具会将请求和相关项目内容发往这里。"
+    prompt.addButton(withTitle: "取消")
+    prompt.addButton(withTitle: "确认地址")
+    prompt.beginSheetModal(for: window) { [weak self] response in
+      guard let self else { return }
+      self.presentingAddress = false
+      self.controller.inspecting = false
+      guard response == .alertSecondButtonReturn, !self.controller.busy, self.controller.input.isEmpty else { return }
+      do {
+        try self.controller.changeAddress(address)
+        self.controller.expanded = true
+        self.controller.selected.removeAll()
+        self.controller.message = "请填写该服务商的 Key，勾选要配置的工具。"
+      } catch { self.controller.message = "服务地址无效，已保留原配置。" }
+    }
+  }
   func applicationDidFinishLaunching(_ notification: Notification) {
     setupMenus()
     window = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 478, height: 592),
+      contentRect: NSRect(x: 0, y: 0, width: 478, height: 630),
       styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.title = "CPA"
@@ -55,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.center()
     controller.start()
     showPanel()
+    presentAddress()
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
     showPanel()
@@ -78,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     controller.manualRefresh()
   }
   func menuNeedsUpdate(_ menu: NSMenu) {
-    menu.item(withTag: 1)?.isEnabled = controller.current && !controller.busy
+    menu.item(withTag: 1)?.isEnabled = controller.current && !controller.busy && !presentingAddress
   }
   func setupMenus() {
     let bar = NSMenu()

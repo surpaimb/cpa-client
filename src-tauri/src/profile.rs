@@ -83,6 +83,7 @@ pub struct Summary {
 }
 #[derive(Serialize)]
 pub struct Status {
+    pub history: Vec<String>,
     pub detected: bool,
     pub configured: bool,
     pub summary: Option<Summary>,
@@ -164,6 +165,7 @@ pub fn info() -> R<Status> {
             .err();
     }
     Ok(Status {
+        history: p.prior_addresses()?,
         detected,
         configured: profile.is_some(),
         summary: profile.as_ref().map(Profile::summary),
@@ -261,6 +263,7 @@ fn save(p: &Paths, cat: Catalog, key: Option<(&SecretString, &str)>, exe: &Path)
             missing: Vec::new(),
         }
     };
+    let previous_url = pr.api_url.clone();
     let mut changed_config = false;
     let mut exact = prev.is_none() || cfg.as_deref().map(hash).as_ref() == Some(&pr.installed);
     if let Some((k, base)) = key {
@@ -318,11 +321,11 @@ fn save(p: &Paths, cat: Catalog, key: Option<(&SecretString, &str)>, exe: &Path)
     let encrypted = pr.encode()?;
     check_path(&p.home)?;
     fs::create_dir_all(&p.home).map_err(|_| "无法创建 Codex 目录")?;
-    p.commit(&[
+    p.commit_gateway(&[
         (Target::Catalog, old_models.as_deref(), Some(&cat.bytes)),
         (Target::State, prev.as_deref(), Some(&encrypted)),
         (Target::Config, cfg.as_deref(), Some(&new_config)),
-    ])?;
+    ], (prev.is_some() && previous_url != pr.api_url).then_some(previous_url.as_str()))?;
     let mut summary = pr.summary();
     summary.changed = cfg.as_ref() != Some(&new_config)
         || old_models.as_ref() != Some(&cat.bytes)
@@ -393,6 +396,7 @@ mod tests {
     fn custom_endpoint_round_trip_and_legacy_profile() {
         let (_t, p) = setup();
         change(&p, &["a"], true).unwrap();
+        let original = [p.state(), p.config(), p.catalog()].map(|path| fs::read(path).unwrap());
         let mut old = serde_json::to_value(Profile::decode(&read(&p.state()).unwrap().unwrap(), &p.id).unwrap()).unwrap();
         old.as_object_mut().unwrap().remove("api_url");
         assert_eq!(serde_json::from_value::<Profile>(old).unwrap().api_url, BASE);
@@ -405,6 +409,12 @@ mod tests {
         assert!(config.contains(&audience(&synced.api_url).unwrap()));
         assert_eq!(audience(BASE), None);
         assert_ne!(audience(&synced.api_url), audience("https://other.example/v1"));
+        assert_eq!(p.prior_addresses().unwrap(), vec![BASE]);
+        assert!(p.archived_key("https://unrelated.example/v1").unwrap().is_none());
+        assert_eq!(p.archived_key(BASE).unwrap().unwrap().expose_secret(), "fixture-secret");
+        restore_at(&p).unwrap();
+        assert_eq!([p.state(), p.config(), p.catalog()].map(|path| fs::read(path).unwrap()), original);
+        assert!(p.prior_addresses().unwrap().is_empty());
         restore_at(&p).unwrap();
         assert!(!p.config().exists());
     }

@@ -172,6 +172,13 @@ pub struct Paths {
     pub dir: PathBuf,
     pub id: String,
 }
+#[derive(Serialize, Deserialize)]
+struct Gateway {
+    id: String,
+    url: String,
+    files: Vec<Undo>,
+}
+type Change<'a> = (Target, Option<&'a [u8]>, Option<&'a [u8]>);
 impl Paths {
     pub fn current() -> R<Self> {
         let root = std::env::var_os("CODEX_HOME")
@@ -258,7 +265,7 @@ impl Paths {
                 let p = u.target.path(self);
                 let now = read(&p)?;
                 let old = u.before.as_ref().map(|s| s.as_bytes());
-                let bytes = if u.target == Target::State {
+                let bytes = if matches!(u.target, Target::State | Target::Gateways) {
                     u.before
                         .as_ref()
                         .map(hex::decode)
@@ -280,8 +287,92 @@ impl Paths {
         }
         Ok(())
     }
+    fn history(&self, bytes: Option<&[u8]>) -> R<Vec<Gateway>> {
+        let Some(bytes) = bytes else { return Ok(Vec::new()) };
+        let stack: Vec<Gateway> = serde_json::from_slice(&protect(bytes, false)?).map_err(|_| IO)?;
+        if stack.iter().any(|entry| entry.id != self.id) { return Err(IO.into()); }
+        Ok(stack)
+    }
+    pub fn prior_addresses(&self) -> R<Vec<String>> {
+        let bytes = read(&Target::Gateways.path(self))?;
+        Ok(self.history(bytes.as_deref())?.into_iter().map(|g| g.url).collect())
+    }
+    // Helpers only see the active profile. Explicit setup can also reuse a
+    // matching archived key, after verifying the address inside its own DPAPI record.
+    pub fn archived_key(&self, base: &str) -> R<Option<employee_config_core::SecretString>> {
+        let _guard = self.lock()?;
+        if read(&self.state())?.is_none() { return Ok(None); }
+        let bytes = read(&Target::Gateways.path(self))?;
+        let stack = self.history(bytes.as_deref())?;
+        let Some(g) = stack.iter().rev().find(|g| g.url == base) else { return Ok(None) };
+        let state = g.files.iter().find(|u| u.target == Target::State)
+            .and_then(|u| u.before.as_ref()).ok_or(IO)?;
+        let blob = hex::decode(state).map_err(|_| IO)?;
+        #[derive(Deserialize)]
+        struct Saved {
+            id: String, key: String, api_url: Option<String>, summary: Option<crate::profile::Summary>
+        }
+        let mut saved: Saved = serde_json::from_slice(&protect(&blob, false)?).map_err(|_| IO)?;
+        let url = saved.api_url.or_else(|| saved.summary.map(|s| s.api_url))
+            .unwrap_or_else(|| crate::catalog::BASE.to_owned());
+        let key = employee_config_core::SecretString::new(std::mem::take(&mut saved.key));
+        if saved.id != self.id || url != base { return Err(IO.into()); }
+        Ok(Some(key))
+    }
+    pub fn commit(&self, items: &[Change<'_>]) -> R<()> {
+        self.commit_gateway(items, None)
+    }
+    // Profile changes, tool files and the encrypted provider stack share one journal.
+    pub fn commit_gateway(&self, items: &[Change<'_>], from: Option<&str>) -> R<()> {
+        let Some(&(_, before, after)) = items.iter().find(|item| item.0 == Target::State)
+            else { return self.write_changes(items) };
+        if !items.iter().any(|i| i.0 == Target::Config) { return self.write_changes(items); }
+        let old = read(&Target::Gateways.path(self))?;
+        if old.is_none() && from.is_none() { return self.write_changes(items); }
+        let mut stack = self.history(old.as_deref())?;
+        if before.is_none() { return Err(IO.into()); }
+        let mut restore = Vec::new();
+        if let Some(url) = from {
+            if stack.len() >= 12 { return Err("请先恢复一次服务商配置，再切换。".into()); }
+            let files = items.iter().map(|&(target, before, after)| {
+                let before = before.map(|v| if target == Target::State { Ok(hex::encode(v)) }
+                    else { String::from_utf8(v.to_vec()).map_err(|_| IO.to_owned()) }).transpose()?;
+                Ok(Undo { target, before, after_hash: after.map(hash) })
+            }).collect::<R<Vec<_>>>()?;
+            stack.push(Gateway { id: self.id.clone(), url: url.to_owned(), files });
+        } else if let Some(top) = stack.last_mut() {
+            if after.is_some() && items.iter().all(|&(t, b, a)| t == Target::State || b == a) {
+                return self.write_changes(items);
+            }
+            for &(target, b, a) in items {
+                let saved = top.files.iter_mut().find(|v| v.target == target).ok_or(IO)?;
+                if target != Target::State && saved.after_hash != b.map(hash) {
+                    if after.is_none() { return Err("配置已由其他程序修改，已保留现有文件和备份".into()); }
+                    continue;
+                }
+                if after.is_none() {
+                    let data = saved.before.as_ref().map(|s| if target == Target::State {
+                        hex::decode(s).map_err(|_| IO.to_owned())
+                    } else { Ok(s.as_bytes().to_vec()) }).transpose()?;
+                    restore.push(data);
+                } else {
+                    saved.after_hash = a.map(hash);
+                }
+            }
+            if after.is_none() { stack.pop(); }
+        }
+        let next = if stack.is_empty() { None } else {
+            let blob = protect(&Zeroizing::new(serde_json::to_vec(&stack).map_err(|_| IO)?), true)?;
+            if blob.len() > 24 * 1024 * 1024 { return Err(IO.into()); }
+            Some(blob)
+        };
+        let mut writes = items.to_vec();
+        for (item, data) in writes.iter_mut().zip(&restore) { item.2 = data.as_deref(); }
+        writes.push((Target::Gateways, old.as_deref(), next.as_ref().map(|v| v.as_slice())));
+        self.write_changes(&writes)
+    }
     // Journal only fixed destinations, never paths supplied by a caller or by the server.
-    pub fn commit(&self, items: &[(Target, Option<&[u8]>, Option<&[u8]>)]) -> R<()> {
+    fn write_changes(&self, items: &[Change<'_>]) -> R<()> {
         let mut undo = Vec::new();
         for &(target, before, after) in items {
             if read(&target.path(self))?.as_deref() != before {
@@ -290,7 +381,7 @@ impl Paths {
             if before != after {
                 let before = before
                     .map(|b| {
-                        if target == Target::State {
+                        if matches!(target, Target::State | Target::Gateways) {
                             Ok(hex::encode(b))
                         } else {
                             String::from_utf8(b.to_vec()).map_err(|_| IO)
@@ -311,6 +402,7 @@ impl Paths {
             &Zeroizing::new(serde_json::to_vec(&undo).map_err(|_| IO)?),
             true,
         )?;
+        if log.len() > 64 * 1024 * 1024 { return Err(IO.into()); }
         put(&self.journal(), None, Some(&log))?;
         let result = (|| {
             for &(t, b, a) in items {
@@ -330,11 +422,13 @@ pub enum Target {
     Catalog,
     Config,
     Companion,
+    Gateways,
 }
 impl Target {
     fn path(self, p: &Paths) -> PathBuf {
         match self {
             Self::State => p.state(),
+            Self::Gateways => p.dir.join("gateways.dpapi"),
             Self::Catalog => p.catalog(),
             Self::Config => p.config(),
             Self::Companion => p.companion(),

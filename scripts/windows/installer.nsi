@@ -67,6 +67,14 @@ Section
   CreateShortcut "$DESKTOP\CPA.lnk" "$INSTDIR\CPA.exe"
   CreateShortcut "$SMPROGRAMS\CPA.lnk" "$INSTDIR\CPA.exe"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ReadRegStr $0 HKCU "Software\Classes\cpaclient\shell\open\command" ""
+  StrCmp $0 "" register_scheme
+  StrCmp $0 '"$INSTDIR\CPA.exe" --setup "%1"' register_scheme scheme_done
+  register_scheme:
+    WriteRegStr HKCU "Software\Classes\cpaclient" "" "URL:CPA Client"
+    WriteRegStr HKCU "Software\Classes\cpaclient" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\cpaclient\shell\open\command" "" '"$INSTDIR\CPA.exe" --setup "%1"'
+  scheme_done:
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayName" "CPA"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion" "${CPA_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -119,5 +127,8 @@ Section "Uninstall"
   Delete "$INSTDIR\README.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
+  ReadRegStr $0 HKCU "Software\Classes\cpaclient\shell\open\command" ""
+  StrCmp $0 '"$INSTDIR\CPA.exe" --setup "%1"' 0 +2
+    DeleteRegKey HKCU "Software\Classes\cpaclient"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA"
 SectionEnd

@@ -92,7 +92,8 @@ pub fn info() -> R<Status> {
         read(&p.config()).and_then(|raw| settings(raw.as_deref()))
             .and_then(|v| check_owned(&v, Some(pr))).err()
     });
-    Ok(Status { detected: crate::detection::claude(), configured: profile.is_some(),
+    Ok(Status {
+        history: p.prior_addresses()?, detected: crate::detection::claude(), configured: profile.is_some(),
         summary: profile.as_ref().map(|pr| pr.summary.clone()), warning })
 }
 pub fn auth(tag: &str) -> R<SecretString> {
@@ -135,15 +136,24 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
     let client = reqwest::Client::builder().https_only(base.starts_with("https:"))
         .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(15))
         .build().map_err(|_| NET)?;
-    let data = catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?;
+    let data = catalog::model_list(&client, &base, token).await?;
     let models = candidates(&data);
     if models.is_empty() { return Err("当前 Key 暂无可用模型".into()); }
-    // A catalog entry alone doesn't prove support for Messages. Never generate billable completions here.
+    // Only a missing count route can use an explicit Messages declaration.
+    // Verification never generates billable replies.
+    let declared = catalog::declared_models(&data, "anthropic");
+    let mut fallback = None;
     for id in models.iter().take(4) {
-        let result = catalog::get(client.post(format!("{base}/messages/count_tokens"))
+        let response = client.post(format!("{base}/messages/count_tokens"))
             .header("anthropic-version", "2023-06-01").header("x-api-key", token)
-            .json(&json!({"model":id,"messages":[{"role":"user","content":"ok"}]}))).await;
-        match result {
+            .json(&json!({"model":id,"messages":[{"role":"user","content":"ok"}]})).send().await.map_err(|_| NET)?;
+        if matches!(response.status().as_u16(), 404 | 405) {
+            if fallback.is_none() && catalog::list_ok(&data) && declared.contains(id) {
+                fallback = Some(id.clone());
+            }
+            continue;
+        }
+        match catalog::read_response(response).await {
             Ok(v) if v["input_tokens"].as_u64().is_some() => return Ok(Summary {
                 model: id.clone(), models: vec![id.clone()], api_url: base, total: models.len(),
                 ..Default::default()
@@ -152,7 +162,9 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
             _ => continue,
         }
     }
-    Err(UNSUPPORTED.into())
+    let id = fallback.ok_or(UNSUPPORTED)?;
+    Ok(Summary { model: id.clone(), models: vec![id], api_url: base, total: models.len(),
+        ..Default::default() })
 }
 pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary> {
     let p = Paths::claude()?;
@@ -165,8 +177,7 @@ pub async fn update(change: Option<(Option<SecretString>, String)>) -> R<Summary
     let syncing = change.is_none();
     let (key, base) = match change {
         Some((Some(k), url)) => (k, url),
-        Some((None, url)) if prior.is_none() => (crate::tools::saved_key(&url)?, url),
-        Some((None, _)) => return Err("Claude Code 已配置，请刷新".into()),
+        Some((None, url)) => (crate::tools::switch_key(&p, &url, prior.as_ref().map(|s| &s.summary))?, url),
         None => {
             let pr = prior.as_ref().ok_or("请先配置 Claude Code")?;
             (SecretString::new(pr.key.clone()), pr.summary.api_url.clone())
@@ -208,7 +219,8 @@ fn save(p: &Paths, old: Option<&[u8]>, raw: Option<&[u8]>, key: &SecretString,
     let blob = protect(&Zeroizing::new(serde_json::to_vec(&pr).map_err(|_| BAD)?), true)?;
     check_path(&p.home)?;
     std::fs::create_dir_all(&p.home).map_err(|_| IO)?;
-    p.commit(&[(Target::State, old, Some(&blob)), (Target::Config, raw, Some(pr.installed.as_bytes()))])?;
+    let previous = prior.as_ref().map(|s| s.summary.api_url.as_str()).filter(|url| *url != summary.api_url);
+    p.commit_gateway(&[(Target::State, old, Some(&blob)), (Target::Config, raw, Some(pr.installed.as_bytes()))], previous)?;
     Ok(summary)
 }
 
@@ -242,6 +254,51 @@ mod tests {
     use super::*;
     use std::fs;
     #[test]
+    fn verifies_only_declared_messages_if_counting_is_absent() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        for (code, capability, allowed) in [
+            (404, "anthropic", true), (405, "anthropic", true), (404, "openai", false),
+            (401, "anthropic", false), (403, "anthropic", false), (422, "anthropic", false),
+            (429, "anthropic", false), (500, "anthropic", false), (200, "openai", true),
+        ] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}/custom/v1", listener.local_addr().unwrap());
+            let task = std::thread::spawn(move || {
+                for count in [false, true] {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                    let mut req = BufReader::new(&stream);
+                    let mut line = String::new();
+                    req.read_line(&mut line).unwrap();
+                    let path = if count { "POST /custom/v1/messages/count_tokens " } else { "GET /custom/v1/models " };
+                    assert!(line.starts_with(path));
+                    let mut len = 0;
+                    loop {
+                        line.clear();
+                        assert_ne!(req.read_line(&mut line).unwrap(), 0);
+                        if line == "\r\n" { break; }
+                        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                            len = value.trim().parse::<usize>().unwrap();
+                        }
+                    }
+                    req.read_exact(&mut vec![0;len]).unwrap();
+                    let (status, body) = if count {
+                        (code, json!({"input_tokens":1}))
+                    } else {
+                        (200, json!({"data":[{"id":"claude-sonnet-test","supported_endpoint_types":[capability]}]}))
+                    };
+                    let body = body.to_string();
+                    write!(stream, "HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+                }
+            });
+            let result = rt.block_on(verify(&SecretString::new("local-fixture"), &base));
+            assert_eq!(result.is_ok(), allowed, "count status {code}, endpoint {capability}");
+            task.join().unwrap();
+        }
+    }
+    #[test]
     fn independent_profile_and_restore() {
         let d = tempfile::tempdir().unwrap();
         let home = d.path().join("home");
@@ -268,6 +325,25 @@ mod tests {
         assert_eq!(doc["env"]["OTHER"], "1");
         assert!(text.contains("https://example.org/abc\""));
         assert!(!apply().unwrap().changed);
+        let previous = fs::read(p.state()).unwrap();
+        {
+            let _guard = p.lock().unwrap();
+            let next = Summary { api_url: "https://infistar.cc/v1".into(), model: "test-next".into(), ..Default::default() };
+            save(&p, Some(&previous), Some(text.as_bytes()), &SecretString::new("second-fixture"),
+                next, Path::new(r"C:\Test App\CPA.exe"), false).unwrap();
+        }
+        let prior = p.archived_key("https://example.org/abc/v1").unwrap().unwrap();
+        assert_eq!(prior.expose_secret(), "unit-fixture");
+        assert!(p.archived_key("https://example.org/v1").unwrap().is_none());
+        let switched = fs::read_to_string(p.config()).unwrap();
+        fs::write(p.config(), format!("{switched}\n")).unwrap();
+        assert!(restore(&p).is_err());
+        assert_eq!(fs::read_to_string(p.config()).unwrap(), format!("{switched}\n"));
+        fs::write(p.config(), switched).unwrap();
+        restore(&p).unwrap();
+        assert_eq!(fs::read(p.state()).unwrap(), previous);
+        assert_eq!(fs::read_to_string(p.config()).unwrap(), text);
+        assert_eq!(fs::read(codex.config()).unwrap(), b"untouched");
         {
             let _guard = p.lock().unwrap();
             let state = read(&p.state()).unwrap().unwrap();

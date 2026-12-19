@@ -135,7 +135,7 @@ func replace(_ path: URL, from old: Data?, to data: Data?) throws {
   guard rc == 0, try contents(path) == data else { throw ioIssue }
 }
 
-enum Slot: String, Codable { case config, models, profile, companion }
+enum Slot: String, Codable { case config, models, profile, companion, gateways }
 struct Undo: Codable {
   let slot: Slot
   let original: Data?
@@ -174,6 +174,7 @@ struct Store {
     case .companion:
       return home.appendingPathComponent(id.hasPrefix("opencode-") ? "plugins/aishui-cpa.js" : "settings.json")
     case .models: return folder.appendingPathComponent("models.json")
+    case .gateways: return folder.appendingPathComponent("gateways.aes")
     case .profile: return folder.appendingPathComponent("profile.aes")
     }
   }
@@ -202,13 +203,78 @@ struct Store {
     }
     try replace(journal, from: data, to: nil)
   }
-  func commit(_ changes: [(Slot, Data?, Data?)]) throws {
+  // A gateway switch is an additional undo level, independent of first-use backups.
+  // Persist it in the same transaction as the tool files and encrypted profile.
+  struct Gateway: Codable {
+    let address: String
+    let snapshot: [Undo]
+  }
+  func history(_ data: Data?) throws -> [Gateway] {
+    try data.map { try Vault.open([Gateway].self, $0, tag: "gateways:" + id) } ?? []
+  }
+  func priorAddresses() throws -> [String] {
+    try history(contents(file(.gateways))).map(\.address)
+  }
+  func savedGateway(_ address: String) throws -> Data? {
+    try locked {
+      guard try contents(file(.profile)) != nil else { return nil }
+      let prior = try history(contents(file(.gateways))).last { $0.address == address }
+      return prior?.snapshot.first { $0.slot == .profile }?.original
+    }
+  }
+  typealias Change = (Slot, Data?, Data?)
+  func commit(_ changes: [Change], switchingFrom source: String? = nil) throws {
+    guard let profile = changes.first(where: { $0.0 == .profile }),
+      changes.contains(where: { $0.0 == .config })
+    else { return try writeChanges(changes) }
+    let old = try contents(file(.gateways))
+    guard old != nil || source != nil else { return try writeChanges(changes) }
+    var stack = try history(old)
+    guard profile.1 != nil else { throw conflict }
+    var writes = changes
+    if let source {
+      guard stack.count < 12 else { throw Failure("请先恢复一次服务商配置，再切换。") }
+      stack.append(Gateway(address: source, snapshot: changes.map {
+        Undo(slot: $0.0, original: $0.1, newHash: $0.2.map(digest))
+      }))
+    } else if let top = stack.last {
+      // Never overwrite even an unrelated edit made since switching providers.
+      let restoring = profile.2 == nil
+      var updated: [Undo] = []
+      for (slot, before, after) in changes {
+        guard let saved = top.snapshot.first(where: { $0.slot == slot }) else { throw conflict }
+        if slot != .profile && saved.newHash != before.map(digest) {
+          if restoring { throw conflict }
+          updated.append(saved)
+        } else {
+          updated.append(Undo(slot: slot, original: saved.original, newHash: after.map(digest)))
+        }
+      }
+      if restoring {
+        stack.removeLast()
+        writes = changes.map { slot, before, _ in
+          (slot, before, top.snapshot.first { $0.slot == slot }?.original)
+        }
+      } else {
+        if !changes.contains(where: { $0.0 != .profile && $0.1 != $0.2 }) {
+          return try writeChanges(changes)
+        }
+        stack[stack.count - 1] = Gateway(address: top.address, snapshot: updated)
+      }
+    }
+    let next = stack.isEmpty ? nil : try Vault.seal(stack, tag: "gateways:" + id)
+    guard (next?.count ?? 0) <= 24 * 1024 * 1024 else { throw ioIssue }
+    writes.append((.gateways, old, next))
+    try writeChanges(writes)
+  }
+  private func writeChanges(_ changes: [Change]) throws {
     let writes = changes.filter { $0.1 != $0.2 }
     if writes.isEmpty { return }
     for (slot, old, _) in changes { guard try contents(file(slot)) == old else { throw conflict } }
     let rollback = try Vault.seal(
       writes.map { Undo(slot: $0.0, original: $0.1, newHash: $0.2.map(digest)) },
       tag: "rollback:" + id)
+    guard rollback.count <= 64 * 1024 * 1024 else { throw ioIssue }
     try replace(journal, from: nil, to: rollback)
     do {
       for (slot, old, new) in writes { try replace(file(slot), from: old, to: new) }

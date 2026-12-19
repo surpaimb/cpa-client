@@ -22,6 +22,12 @@ import Foundation
     }
   }
   static func run() throws {
+    let cases = try JSONDecoder().decode([[String?]].self,
+      from: Data(contentsOf: URL(fileURLWithPath: "script/setup-cases.json")))
+    for row in cases {
+      try require(setupAddress(row[0]!) == row[1], "setup link " + row[0]!)
+    }
+    print("Setup link checks:", cases.count)
     let sample = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
     let source = try JSONSerialization.jsonObject(with: sample) as! Object
     let ids = (source["models"] as! [Object]).compactMap { $0["slug"] as? String }
@@ -71,6 +77,9 @@ import Foundation
     try require(audience(baseURL) == nil && audience(custom) != audience(baseURL), "legacy scope")
     _ = try save(catalog, true)
     try require(try store.status().0?.apiURL == baseURL, "switch back")
+    try store.restore()
+    try require(try store.status().0?.apiURL == custom, "restore the previous gateway first")
+    try require(try String(contentsOf: config, encoding: .utf8) == customConfig, "exact gateway restore")
     try store.restore()
     try require(try Data(contentsOf: config) == original, "custom exact restore")
     let applied = try save(catalog, true)

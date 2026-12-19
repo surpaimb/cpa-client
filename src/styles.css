@@ -113,3 +113,48 @@ main:not(:has(.connection)) .tool-list{max-height:clamp(102px,calc(100vh - 480px
   .version-button[aria-expanded=true]:disabled+.update-result [role=status] svg{animation:version-spin 1s linear infinite}
 }
 @keyframes version-spin{to{transform:rotate(360deg)}}
+.setup-address {
+  display: block;
+  margin-top: 8px;
+  font: 600 14px/1.5 Consolas, monospace;
+  letter-spacing: normal;
+  padding: 12px;
+  border-radius: 10px;
+  background: #e7f7f4;
+  color: #07594e;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+/* The native select keeps keyboard navigation and the OS popup on Windows. */
+.gateway,.gateway-pick,.tool-row{display:flex;align-items:center}
+.gateway{gap:8px;margin-bottom:10px}
+.gateway-pick{position:relative;flex:1;min-width:0;gap:10px;height:56px;border-radius:12px;border:1px solid #c9d9de;padding:6px 12px}
+.gateway-pick>div{min-width:0;flex:1}
+.gateway-pick small{margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.gateway-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
+.gateway-pick:focus-within{outline:3px solid #6bcab6;outline-offset:1px}
+.gateway-pick:hover{border-color:var(--main)}
+.gateway-icon{display:grid;place-items:center;background:#e5f6f1;color:var(--main);font-weight:700;border-radius:9px;width:34px;height:34px}
+.gateway-pick>svg{color:var(--main);width:16px}
+.connection{margin:0 0 12px;border:none;padding:0}
+.connection button:last-child,.key-label button{margin-left:auto}
+.tool-row+.tool-row{border-top:1px solid var(--line)}
+.tool-row .tool{flex:1;min-width:0;padding:6px 12px;gap:10px}
+.tool-detail{flex:1;min-width:0}
+.tool-detail em{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.undo-one{margin-right:4px;color:var(--muted)}
+.undo-one svg{width:17px}
+main,main:has(.connection){padding-top:18px;padding-bottom:10px}
+header{margin-bottom:14px}
+.hint{margin-bottom:15px}
+.input{height:44px;margin-top:6px}
+main:has(.connection) .tool-list{max-height:clamp(116px,calc(100vh - 452px),282px)}
+main:not(:has(.connection)) .tool-list{max-height:clamp(110px,calc(100vh - 502px),260px)}
+@media(max-height:620px){main,main:has(.connection){padding-top:10px}header{margin-bottom:10px}.gateway-pick{height:48px}.message{padding:5px 0;min-height:34px}}
+
+.gateway-icon[data-provider="CPA"]{background:transparent}
+.gateway-icon[data-provider="EtherGate"]{background:#edf2ff;color:#2751c0}
+.gateway-icon[data-provider="88API"]{background:#fff0d8;color:#ab5100}
+.gateway-icon[data-provider="无限星河"]{background:#e5f1ff;color:#2462b0}
+.batch-count{font-weight:500;font-size:.9em}

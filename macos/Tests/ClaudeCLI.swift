@@ -14,6 +14,13 @@ import Foundation
     do {
       let claude = try Claude()
       switch args[1] {
+      case "--codex-auth":
+        try Store.provide(args[2], expected: args.count > 3 ? args[3] : nil)
+      case "codex":
+        let key = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        _ = try await Store().update(key, base: args[2])
+      case "codex-sync": _ = try await Store().update(nil, base: baseURL)
+      case "codex-restore": try Store().restore()
       case "--claude-auth":
         try Claude.provide(args[2])
       case "prepare":

@@ -23,8 +23,10 @@ fn launch_test() -> bool {
     std::env::args().nth(1).as_deref() == Some("--test-launch") && pipe(STD_OUTPUT_HANDLE)
 }
 
+struct SetupAddress(Option<String>);
+
 #[tauri::command]
-fn window_ready(window: tauri::WebviewWindow) {
+fn window_ready(window: tauri::WebviewWindow, setup: tauri::State<'_, SetupAddress>) -> Option<String> {
     if launch_test() {
         println!("CPA_REACT_READY");
         tauri::async_runtime::spawn(async move {
@@ -35,6 +37,7 @@ fn window_ready(window: tauri::WebviewWindow) {
             let _ = window.close();
         });
     }
+    setup.inner().0.clone()
 }
 
 #[tauri::command]
@@ -82,8 +85,7 @@ async fn apply(key: Option<SecretString>, api_url: String) -> R<Summary> {
     let key = match key {
         Some(k) => k,
         None => {
-            if profile::info()?.configured { return Err("Codex 已配置，请刷新".into()); }
-            crate::tools::saved_key(&api_url)?
+            crate::tools::switch_key(&Paths::current()?, &api_url, profile::info()?.summary.as_ref())?
         }
     };
     profile::update(Some((key, api_url))).await
@@ -280,15 +282,24 @@ fn retry_only_transient_failures() {
 
 pub fn run() {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if !args.is_empty() && !(args.len() == 1 && launch_test()) {
+    let setup = match args.as_slice() {
+        [flag, value] if flag == "--setup" => match crate::setup::address(value) {
+            Some(base) => Some(base),
+            None => return,
+        },
+        _ => None,
+    };
+    if setup.is_none() && !args.is_empty() && !(args.len() == 1 && launch_test()) {
         if let Err(e) = cli(&args) {
             eprintln!("{e}");
             std::process::exit(1)
         }
         return;
     }
+    let from_link = setup.is_some();
     tauri::Builder::default()
-        .setup(|app| {
+        .manage(SetupAddress(setup))
+        .setup(move |app| {
             if launch_test() {
                 println!("CPA_NATIVE_READY");
             }
@@ -328,7 +339,8 @@ pub fn run() {
                 .build(app)?;
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                // Do not immediately refresh unrelated saved gateways on link launch.
+                tokio::time::sleep(Duration::from_secs(if from_link { 1800 } else { 2 })).await;
                 loop {
                     background(&handle).await;
                     tokio::time::sleep(Duration::from_secs(1800)).await;

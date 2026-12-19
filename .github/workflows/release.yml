@@ -12,6 +12,7 @@ on:
       - 'script/smoke_macos.sh'
       - 'script/test_update.sh'
       - 'script/test_claude.*'
+      - 'script/setup-cases.json'
       - 'script/test_tools.sh'
       - 'macos/**'
       - 'src/**'
@@ -112,6 +113,7 @@ jobs:
         run: |
           ./script/build_and_run.sh --package
           test "$(plutil -extract CFBundleShortVersionString raw build/CPA.app/Contents/Info.plist)" = "$CPA_VERSION"
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw build/CPA.app/Contents/Info.plist)" = cpaclient
           codesign --verify --strict --deep --all-architectures build/CPA.app
           hdiutil verify -quiet "build/CPA-$CPA_VERSION-macos-universal.dmg"
       - name: Check Claude Code configuration against an isolated Messages gateway
