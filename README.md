@@ -6,7 +6,7 @@ Windows 和 macOS 支持 Codex 桌面端、Codex CLI 和 Claude Code。OpenCode�
 
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
 
-[下载客户端](https://cpa.aishui.ren/) · [使用说明](#首次配置-codex) · [站长接入指南](docs/provider-setup.md)
+[下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md)
 
 ## 下载
 
@@ -22,6 +22,34 @@ Windows 和 macOS 支持 Codex 桌面端、Codex CLI 和 Claude Code。OpenCode�
 [发行说明](https://github.com/surpaimb/cpa-client/releases/latest) · [SHA-256 校验值](https://cpa.aishui.ren/downloads/SHA256SUMS.txt)
 
 Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple 公证。系统可能会提示发布者未知或阻止打开。
+
+## 图文教程
+
+下面用 Windows 版 CPA Client v0.2.9 同时配置 Codex 和 Claude Code。只用一款就只勾选那一款。macOS 操作相同。图中使用示例数据。
+
+### 1. 选择服务商，粘贴 Key
+
+点击顶部的服务商名称，选择给你发放 Key 的[服务商](#选择服务商)。使用默认 CPA 时，核对地址为 `https://cpa.aishui.ren/v1`。列表里没有你的服务商？选择「自定义地址」（macOS 为「自定义」），填入对方提供的完整 API 地址。
+
+![Windows 客户端顶部的服务商选择框和 API Key 输入框。默认服务商为 CPA，地址是 https://cpa.aishui.ren/v1。](docs/images/select-provider.png)
+
+核对地址后，在 **API Key** 框粘贴该服务商的客户端 Key。请勿填写 ChatGPT 登录凭据、上游密钥或管理密钥。切换地址会清空尚未保存的 Key 和本次勾选。
+
+### 2. 勾选工具，点击「一键配置」
+
+先检查勾选范围。找不到目标工具时，点「更多工具」。如果还没安装 Codex，可先看[安装与检测说明](#首次配置-codex)。
+
+![勾选 Codex 和 Claude Code，主按钮显示「一键配置 · 2 项」。更多工具在列表右上方。](docs/images/select-tools.png)
+
+客户端会自动匹配模型。确认按钮上的工具数量无误，点击 **一键配置**。如果弹出确认框，核对工具名称和目标地址，再点「确认配置」。配置后，所选工具会将请求和相关项目内容发往该网关，请先确认你有权这样做。
+
+### 3. 看配置状态，重启工具试用
+
+**看工具名称下方的「已配置」和服务商名称。** 配置成功后，Key 输入区会收起，勾选框会自动清空。勾选框只决定下一次操作的范围。
+
+![Codex 和 Claude Code 下方都显示「已配置 · CPA」。勾选框已清空，可点击「查看模型」核对模型列表。](docs/images/check-status.png)
+
+点「查看模型」核对每个工具的地址和模型。完全退出并重新打开刚配置的工具，**新建会话**，试发一句「请只回复 OK」。实际请求可能计费。若只有一个工具显示「需检查」，按提示排查后只勾选它重试。
 
 ## 选择服务商
 
@@ -42,20 +70,20 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 
 ## 首次配置 Codex
 
-1. CPA 启动时会检测 Codex。未检测到时，点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex 后点击重新检测。也可先勾选 Codex 进行预配置。
-2. 默认地址为 `https://cpa.aishui.ren/v1`。先核对所选服务商的地址，再输入该服务的客户端 Key。请勿输入 ChatGPT 登录凭据、上游密钥或管理密钥。
-3. 确认勾选 Codex，点击「一键配置」。配置完成后，完全退出并重启 Codex，**新建会话**。
-4. 默认优先选择 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。
-
-配置生效后，所选工具的模型请求会发往上述网关。请确认你有权将当前项目的相关内容发送给该服务。安装包和源码均不附带可用 Key。
+- **未检测到 Codex**。点击「安装 Codex」打开 [OpenAI 官方指南](https://developers.openai.com/codex/quickstart/)，安装支持命令认证和自定义模型目录的新版 Codex，再点工具列表右上角的刷新图标重新检测。也可以先勾选 Codex 预配置。
+- **查看默认模型**。Codex 优先使用 `gpt-6.3-astra`。如果这把 Key 没有该模型，客户端会选用返回的首个可见模型。点击模型名称可以查看列表。
 
 ## 把 Claude Code 加入现有配置
 
-CPA 启动时会检查 Codex 和 Claude Code。未检测到的工具可以从「更多工具」展开。首次使用时输入 Key，配置成功后输入区自动收起。「已保存」表示有本机记录，验证通过后才会显示「已连接 CPA」。点击状态可更换 Key，点击齿轮可打开设置。
+已经用 CPA Client 配好了 Codex，想让 Claude Code 复用同一把 Key？以下图的 macOS 客户端为例。
 
-1. 已用 CPA 配置过 Codex 时，直接勾选 Claude Code。保持地址不变、留空 Key，点击「一键配置」。即使 Codex 也勾选了，这次操作也只新增 Claude Code。
-2. 完全退出并重启 Claude Code。在「查看模型」中可核对每个工具使用的网关和模型。Claude Code 和 Codex 分别保存自己的凭据。新地址需要该服务商的 Key。
-3. 如需撤销，点「恢复原配置」，选择 Claude Code 并确认。取消勾选仅改变本次操作范围。更换 Key 时请检查勾选范围，所有勾选的工具都会尝试应用新 Key。
+1. 保持服务商和地址不变，**让 Key 输入区保持收起**。若显示「已保存」或「Key 已保存」，说明本机有记录。验证通过后才会显示「已连接」。
+2. 只勾选 **Claude Code**，确认按钮显示「一键配置 · 1 项」。点一下即可添加，原来的 Codex 配置会保留。
+3. 重启 Claude Code，新建会话试用。想撤回时，可以[单独恢复 Claude Code](#同步与恢复)。
+
+<img src="docs/images/add-claude-macos.png" width="440" alt="macOS 客户端中，Codex 已配置，Key 区域已收起，只勾选了 Claude Code。主按钮显示一键配置 1 项。">
+
+同一地址且未输入新 Key 时，即使已经配置的 Codex 也处于勾选状态，本次也只新增 Claude Code。**更换 Key 时请重新检查勾选范围**，所有勾选的工具都会尝试应用新 Key。Codex 和 Claude Code 各自保存凭据。
 
 Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claude`。CPA 通过 `apiKeyHelper` 提供凭据，保留原有权限等无关设置。检测到已有认证助手、网关、认证变量或接管字段被外部修改时会暂停写入。使用自定义目录时，两个应用需使用同一个 `CLAUDE_CONFIG_DIR`。请检查终端及项目中是否存在覆盖用户设置的环境变量。
 
@@ -87,12 +115,18 @@ Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉
 
 从 v0.2.8 起，Windows 和 macOS 首页左上角会显示当前安装的版本。点击版本号即可检查更新。发现新版后可以选择「稍后」或「安装并重启」。检查失败时可直接重试。检查更新无需填写 Key。
 
-- 点击服务商旁的齿轮打开设置，v0.2.8 可点击 API Key 旁的地址。可填 HTTPS 地址，HTTP 仅支持本机回环地址。只填域名时自动补上 `/v1`。不要在 URL 中填写账号、密钥、查询参数或片段。
+- 点击服务商右侧的滑杆图标打开设置，v0.2.8 可点击 API Key 旁的地址。可填 HTTPS 地址，HTTP 仅支持本机回环地址。只填域名时自动补上 `/v1`。不要在 URL 中填写账号、密钥、查询参数或片段。
 - 更换地址会清空本次输入。确认地址属于可信服务后再使用对应的 Key，验证并点击「一键配置」才会替换现有配置。旧地址和 Key 在此之前仍有效。使用「恢复默认」可切回默认网关。
 - 从 v0.2.5 起，默认启动后及每 6 小时检查稳定版。空闲时自动校验、安装并重启 CPA。设置中可以关闭自动安装，手动点击「检查更新」后再选「安装并重启」。正在编辑时会暂缓安装。v0.2.4 及更早版本需先手动安装一次新版。
 - 更新只访问官网，不使用用户配置的 API 地址或 Key。客户端校验 Ed25519 签名、版本号和对应平台的 SHA-256，拒绝降级。Windows 需安装到默认目录，Mac 需从可写的应用程序目录启动。更新签名与操作系统的代码签名、公证相互独立。
 
 ## 同步与恢复
+
+**只想恢复 Claude Code，保留 Codex？** 点击 Claude Code 这一行右侧的回转箭头，或点击底部「恢复原配置」再只勾选 Claude Code。核对箭头右侧的恢复目标。下图中只勾选了「Claude Code → 接入前」，Codex 会继续使用 CPA。
+
+![恢复确认框中 Codex 未勾选，只有 Claude Code 被勾选，恢复目标为接入前。](docs/images/restore-claude.png)
+
+点击「确认恢复」，完成后重启 Claude Code。如果切换过服务商，每次会退回上一家。关闭窗口、退出 CPA 或取消勾选都不会撤销已有配置。
 
 | 操作 | 结果 |
 | --- | --- |
