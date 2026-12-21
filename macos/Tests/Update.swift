@@ -4,6 +4,16 @@ import AppKit
   @MainActor static func main() async throws {
     let base = URL(fileURLWithPath: CommandLine.arguments[1])
     let version = CommandLine.arguments[2]
+    let fresh = base.appendingPathComponent("fresh")
+    let generic = base.appendingPathComponent("generic")
+    guard FirstLaunch.claim(in: fresh, channel: "wx", existing: false, installed: false) == nil,
+          FirstLaunch.claim(in: fresh, channel: "wx", existing: false, installed: true) == "wx",
+          FirstLaunch.claim(in: fresh, channel: "csdn", existing: false, installed: true) == nil,
+          FirstLaunch.claim(in: generic, channel: nil, existing: false, installed: true) == nil,
+          FirstLaunch.claim(in: generic, channel: "wx", existing: false, installed: true) == nil,
+          FirstLaunch.claim(in: base.appendingPathComponent("old"), channel: "wx",
+                            existing: true, installed: true) == nil else { throw ioIssue }
+    print("First launch, repeated launch, non-installed app and upgrade exclusions passed")
     let data = try Data(contentsOf: URL(fileURLWithPath: "scripts/release/tests/signed-v0.2.4.json"))
     let release = try JSONDecoder().decode(Release.self, from: data)
     guard try release.authenticated(after: "0.2.3"),

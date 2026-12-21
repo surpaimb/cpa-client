@@ -3,8 +3,13 @@
 !include "x64.nsh"
 !include "FileFunc.nsh"
 Var Update
+Var Fresh
 Name "CPA"
+!ifdef CPA_CHANNEL
+OutFile "CPA-${CPA_VERSION}-${CPA_CHANNEL}-windows-x64-setup.exe"
+!else
 OutFile "CPA-${CPA_VERSION}-windows-x64-setup.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\Aishui CPA"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -34,6 +39,13 @@ Section
   ${EndIf}
   Call EnsureWebView2
   SetShellVarContext current
+  StrCpy $Fresh "0"
+  IfFileExists "$INSTDIR\CPA.exe" not_new
+  IfFileExists "$LOCALAPPDATA\AishuiCPA\*.*" not_new
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion"
+  StrCmp $0 "" 0 not_new
+  StrCpy $Fresh "1"
+  not_new:
   StrCpy $Update "0"
   ${GetParameters} $0
   ClearErrors
@@ -79,6 +91,14 @@ Section
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayVersion" "${CPA_VERSION}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\AishuiCPA" "DisplayIcon" "$INSTDIR\CPA.exe"
+  ; Generic installers and every upgrade remove any outstanding channel attribution.
+  Delete "$INSTDIR\campaign.txt"
+  !ifdef CPA_CHANNEL
+    StrCmp $Fresh "1" 0 skip_source
+    StrCmp $Update "0" 0 skip_source
+    File /oname=campaign.txt "source-${CPA_CHANNEL}.txt"
+    skip_source:
+  !endif
   StrCmp $Update "1" 0 done
   ClearErrors
   Exec '"$INSTDIR\CPA.exe"'
@@ -125,6 +145,7 @@ Section "Uninstall"
   Delete "$INSTDIR\WebView2Loader.dll"
   Delete "$INSTDIR\THIRD-PARTY.txt"
   Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\campaign.txt"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   ReadRegStr $0 HKCU "Software\Classes\cpaclient\shell\open\command" ""

@@ -36,6 +36,8 @@ fn window_ready(window: tauri::WebviewWindow, setup: tauri::State<'_, SetupAddre
             }
             let _ = window.close();
         });
+    } else if window.is_visible().unwrap_or(false) {
+        tauri::async_runtime::spawn(crate::first_launch::once());
     }
     setup.inner().0.clone()
 }

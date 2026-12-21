@@ -17,6 +17,8 @@ mod storage;
 #[cfg(windows)]
 mod updates;
 #[cfg(windows)]
+mod first_launch;
+#[cfg(windows)]
 pub use desktop::run;
 
 #[cfg(not(windows))]

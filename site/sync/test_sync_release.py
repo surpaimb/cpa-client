@@ -39,6 +39,33 @@ def fixture(version, *, manifest=True, extra=b""):
 
 
 class SyncTests(unittest.TestCase):
+    def test_kit_and_channel_pages(self):
+        import io, zipfile
+        version = "0.2.10"
+        release, files = fixture(version, manifest=False)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for name in sync.channel_names(version):
+                z.writestr(name, (b"koly"+bytes(508)) if name.endswith("dmg") else b"MZ")
+        kit = sync.kit_name(version)
+        files[kit] = buf.getvalue()
+        release["assets"].append(dict(name=kit, id=3, state="uploaded",
+                                      digest="sha256:"+hashlib.sha256(files[kit]).hexdigest(),
+                                      size=len(files[kit])))
+        self.publish(release, files)
+        self.assertNotIn("渠道版", (self.current/"index.html").read_text())
+        for channel in sync.CHANNELS:
+            html = (self.current/f"channel-{channel}.html").read_text()
+            self.assertIn('href="/">下载不含统计的通用版', html)
+            self.assertEqual(html.count(f"/downloads/CPA-{version}-{channel}-"), 2)
+            self.assertIn(f"/downloads/CPA-{version}-channels.sha256", html)
+        self.publish(release, files)
+        with zipfile.ZipFile(buf, "a") as z:
+            z.writestr("../outside", b"")
+        buf.seek(0)
+        with self.assertRaises(sync.InvalidRelease):
+            sync.unpack_kit(buf, version, self.root)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
