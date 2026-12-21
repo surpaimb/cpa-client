@@ -64,7 +64,7 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 | CPA（默认） | `https://cpa.aishui.ren/v1` |
 | [EtherGate](https://ethergate.cn/) | `https://ethergate.cn/v1` |
 | [88API](https://88api.ai/keys) | `https://api.88api.net/v1` |
-| [无限星河](https://infistar.cc/keys) | `https://infistar.cc/v1` |
+| [无限星河](https://infistar.cc/keys) · [图文配置](https://cpa.aishui.ren/guides/infistar/) · [官方注册](https://infistar.cc/register) | `https://infistar.cc/v1` |
 
 预设只提供地址，不附带 Key 或额度。可用工具和模型取决于服务商支持的协议、账号权限和本机版本。也可以选择「自定义」填写其他兼容网关的地址。添加预设不改变已有配置。切换地址会清空尚未保存的 Key 和本次勾选，仅允许复用同一地址的凭据。每个工具按自己已保存的地址和 Key 同步模型。
 

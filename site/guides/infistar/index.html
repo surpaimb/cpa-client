@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>用一个无限星河 Key 配好 Codex 和 Claude Code · CPA Client 图文教程</title>
+  <meta name="description" content="在 Windows 或 macOS 用 CPA Client 接入无限星河（Infistar）。从创建令牌、确认地址到检查两个工具的回复，附操作截图和单独恢复方法。">
+  <link rel="canonical" href="https://cpa.aishui.ren/guides/infistar/">
+  <link rel="icon" href="/downloads/cpa.png">
+  <link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/"><img src="/downloads/cpa.png" alt="" width="37" height="37">CPA Client</a>
+  <nav aria-label="相关资源">
+    <a href="https://github.com/surpaimb/cpa-client">GitHub</a>
+    <a href="/">下载客户端 <span aria-hidden="true">↓</span></a>
+  </nav>
+</header>
+<main>
+  <article>
+    <div class="intro">
+      <p class="kicker">无限星河 Infistar <span> / </span> 接入指南</p>
+      <h1>用一个无限星河 Key<br>配好 <span>Codex</span> 和 <span>Claude Code</span></h1>
+      <p class="lead">把 Key 粘贴一次，勾选两款工具。CPA Client 会匹配可用模型，写入配置前自动备份。</p>
+      <div class="actions">
+        <a class="button primary" id="setup" href="cpaclient://setup?url=https%3A%2F%2Finfistar.cc%2Fv1">用 CPA Client 配置无限星河 <span aria-hidden="true">↗</span></a>
+        <a class="button" id="register" href="https://infistar.cc/register" target="_blank" rel="noopener noreferrer">注册无限星河 <span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="note">适用于 Windows 和 macOS，需 CPA Client v0.2.9 或更新版本。<a href="#manual">点击后没反应？</a></p>
+    </div>
+    <section class="row first">
+      <div class="copy">
+        <h2><b>01</b> 在无限星河创建令牌</h2>
+        <p>登录<a href="https://infistar.cc/keys" target="_blank" rel="noopener noreferrer">无限星河令牌管理</a>，新建一个令牌，分组选择<strong>均衡稳定</strong>。已有该分组的可用 Key，可以直接复用。</p>
+        <p>先在电脑上安装好 <a href="/">CPA Client</a>、Codex 和 Claude Code。复制令牌后，只把 Key 粘贴到客户端。</p>
+        <h2 id="manual"><b>02</b> 确认地址，勾选两个工具</h2>
+        <p>点击上方的「用 CPA Client 配置无限星河」，允许浏览器打开客户端。核对以下地址，点<strong>确认地址</strong>。</p>
+        <code>https://infistar.cc/v1</code>
+        <p>若浏览器没有打开客户端，手动启动 CPA Client，点顶部服务商名称，选<strong>无限星河</strong>。先选服务商，再填 Key，切换地址会清空未保存的输入。</p>
+        <p>粘贴 Key，勾选 <strong>Codex</strong> 和 <strong>Claude Code</strong>，等待验证。点<strong>一键配置 · 2 项</strong>，按提示核对工具和地址，再点<strong>确认配置</strong>。</p>
+      </div>
+      <figure>
+        <a href="tools.png" aria-label="放大查看勾选两个工具的截图"><img src="tools.png" width="956" height="1260" alt="选择无限星河后，勾选 Codex 和 Claude Code，按钮显示一键配置 2 项。"></a>
+        <figcaption>图 1 · 确认选中了两项。点击图片可放大。</figcaption>
+      </figure>
+    </section>
+    <section class="row">
+      <div class="copy">
+        <h2><b>03</b> 分别发一条消息验证</h2>
+        <p>两个工具下方都应显示<strong>已配置 · 无限星河</strong>。配置完成后勾选框会清空，这是正常现象。</p>
+        <p>完全退出并重新打开这两款工具，各建一个新会话，分别发送下面的测试消息。</p>
+        <dl>
+          <dt>Codex</dt><dd>请只回复 CODEX-OK</dd>
+          <dt>Claude Code</dt><dd>请只回复 CLAUDE-OK</dd>
+        </dl>
+        <p>收到回复后，去<a href="https://infistar.cc/usage-logs/common" target="_blank" rel="noopener noreferrer">无限星河使用日志</a>按时间核对两次请求。模型权限、额度和费用以无限星河账户为准。</p>
+        <h3>只想让 Claude Code 用回原配置？</h3>
+        <p>点击 Claude Code 这一行右边的恢复图标，核对恢复范围，确认后重启 Claude Code。再用 Codex 新建对话，检查它是否仍走无限星河。</p>
+      </div>
+      <figure>
+        <a href="configured.png" aria-label="放大查看两个工具已配置的截图"><img src="configured.png" width="956" height="1260" loading="lazy" alt="配置后 Key 收起，两行都显示已配置和无限星河。每一行右侧都有独立的恢复按钮。"></a>
+        <figcaption>图 2 · 看工具名称下方的状态和服务商。</figcaption>
+      </figure>
+    </section>
+    <aside>
+      <h2>我们实际验证了什么？</h2>
+      <p>2026 年 12 月 19 日，CPA Client 团队分别在 macOS 和 Windows 上完成实测。每个系统都只用一把无限星河「均衡稳定」令牌接入了 Codex CLI 和 Claude Code。两个工具均获得了预期回复。单独恢复 Claude Code 后，Codex 配置保持不变，仍能正常对话。</p>
+      <p>模型同步和实际对话取决于客户端版本、分组权限和可用模型。图中使用 v0.2.10 的 macOS 界面和示例数据演示操作。测试请求与截图分开完成。</p>
+      <p>配置链接仅传递服务地址，网页不接收 Key。确认配置后，所选工具的请求和相关项目内容会发送到无限星河。请先确认你有权发送这些内容。</p>
+    </aside>
+  </article>
+</main>
+<footer>
+  <p>CPA Client 项目组撰写，接入参数由无限星河团队提供。</p>
+  <p><a href="https://doc.infistar.cc/">无限星河文档</a> · <a href="https://github.com/surpaimb/cpa-client">项目源码</a> · <a href="/">下载 CPA Client</a></p>
+  <p>随手点（上海）广告有限公司版权所有 <a href="https://beian.miit.gov.cn/">沪ICP备16027901号</a></p>
+</footer>
+</body>
+</html>

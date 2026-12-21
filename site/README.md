@@ -34,3 +34,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 图标来源为 [Modelflare](https://modelflare.dev/favicon.svg)、[New API](https://github.com/QuantumNous/new-api/blob/main/web/public/logo.png)、[Sub2API](https://github.com/Wei-Shaw/sub2api/blob/main/assets/logo.svg)、[CC Switch](https://github.com/farion1231/cc-switch/blob/main/src-tauri/icons/icon.png)、[OpenCode](../public/tools/opencode.svg) 和 [Cherry Studio](https://github.com/CherryHQ/cherry-studio/blob/main/build/icon.png)。各品牌标识归相应权利人所有。
 
 更新链接时请同步部署图标、样式、静态首页和发布模板，并用当前安装包信息重新渲染线上首页。增减图标文件时还需更新 [Nginx 静态文件白名单](nginx/downloads.inc)，检查配置后再重载。
+
+## 无限星河接入教程
+
+[图文教程](https://cpa.aishui.ren/guides/infistar/)使用独立的[静态目录](guides/infistar/)，可在本地预览服务的 `/guides/infistar/` 检查。部署时把该目录放到站点根目录下的相同路径，在 HTTPS server 引入 [infistar-guide.inc](nginx/infistar-guide.inc)，沿用站点 root。教程和截图不属于安装包版本目录。
+
+配置按钮只传固定的 `https://infistar.cc/v1`，不拼接访问参数。检查按钮时，在客户端核对目标地址后取消即可。注册按钮使用官方直达链接。更新配图请使用隔离配置和示例数据。
