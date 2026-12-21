@@ -306,3 +306,18 @@ dialog ol { margin: 0; padding-left: 1.35em; }
   .download, .linkgrid a, .linkgrid img, .linkgrid .arrow { transition: none; }
   .linkgrid a:is(:hover, :focus-visible) img { transform: none; }
 }
+
+.channel-notice {
+  width: min(94%, 74rem);
+  margin: 1.6rem auto 0;
+  color: #465873;
+  line-height: 1.6;
+  font-size: clamp(14px, 1.16rem, 18px);
+}
+.channel-notice a {
+  display: inline-block;
+  padding: .75em .18em;
+  color: #025dcc;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

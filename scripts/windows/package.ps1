@@ -2,6 +2,7 @@
   [string] $Makensis = "$env:LOCALAPPDATA\electron-builder\Cache\nsis\nsis-3.0.4.1\makensis.exe",
   [string] $LegalSource = "",
   [string] $Output = "$PSScriptRoot\..\..\target\windows-package",
+  [switch] $Channels,
   [switch] $NoticesOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -54,4 +55,11 @@ try {
   & $Makensis /V2 /INPUTCHARSET UTF8 "/DCPA_VERSION=$version" "$dir\installer.nsi"
   if($LASTEXITCODE){throw "Packaging failed"}
   Get-FileHash "$dir\CPA-$version-windows-x64-setup.exe" -Algorithm SHA256|Select-Object -ExpandProperty Hash
+  if ($Channels) {
+    foreach ($ch in @('csdn','wx','xhs','jj','zh','bili','dy','check')) {
+      [IO.File]::WriteAllText("$dir\source-$ch.txt", "${version}:$ch", [Text.Encoding]::ASCII)
+      & $Makensis /V2 /INPUTCHARSET UTF8 "/DCPA_VERSION=$version" "/DCPA_CHANNEL=$ch" "$dir\installer.nsi"
+      if($LASTEXITCODE){throw "Channel packaging failed: $ch"}
+    }
+  }
 } finally {Pop-Location}

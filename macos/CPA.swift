@@ -38,6 +38,7 @@ import SwiftUI
 }
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
+  private let firstChannel = FirstLaunch.prepare()
   let controller = Controller()
   var window: NSWindow!
   var item: NSStatusItem?
@@ -95,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     window.center()
     controller.start()
     showPanel()
+    if let channel = firstChannel, window.isVisible {
+      Task.detached(priority: .utility) { await FirstLaunch.report(channel) }
+    }
     presentAddress()
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import zipfile
 from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -34,13 +35,24 @@ def assemble(version):
         asset = {"digest": "sha256:" + checksum(path), "size": path.stat().st_size}
         mirror.verify_file(path, asset)
         assets[name] = asset
+    kit = DIST / mirror.kit_name(version)
+    if not kit.exists():
+        with zipfile.ZipFile(kit, "x", compression=zipfile.ZIP_STORED) as z:
+            for name in mirror.channel_names(version):
+                z.write(DIST / name, name)
+    with TemporaryDirectory() as td:
+        metadata = mirror.unpack_kit(kit, version, Path(td))
+        for channel in mirror.CHANNELS:
+            mirror.channel_page(Path("site/downloads/index.html").read_text(encoding="utf-8"),
+                                version, channel, metadata)
+    assets[kit.name] = {"digest": "sha256:" + checksum(kit), "size": kit.stat().st_size}
     # A future template change must not silently break the mirror.
     mirror.render(Path("site/downloads/index.html").read_text(encoding="utf-8"), version, assets)
     manifest = DIST / mirror.SUMS
     manifest.write_text(mirror.checksum_text(version, assets), encoding="ascii")
     mirror.check_manifest(manifest, version, assets)
     print(manifest.read_text())
-    return [DIST / name for name in names] + [manifest]
+    return [DIST / name for name in names] + [manifest, kit]
 
 
 def gh(*args):
@@ -64,6 +76,8 @@ def publish(version, paths):
         raise ValueError(f"release must be newer than {latest}")
     # Keep incomplete uploads private. Do not overwrite an existing release.
     notes = ("Windows x64 · macOS 12+（Apple 芯片和 Intel）\n\n"
+             "直接下载 EXE 或 DMG 即为不含渠道统计的通用版。自动更新也使用通用版。\n\n"
+             "渠道压缩包供官网分发。渠道版仅在安装后首次启动时统计来源、系统和版本，不发送设备编号、Key 或配置。\n\n"
              "支持修改 API URL、自动检查和安装有签名的更新。v0.2.4 及更早版本请先手动升级一次。\n\n"
              "Windows 安装包未签名，macOS 使用临时签名，未经 Apple 公证。\n\n"
              "附件包含 SHA256SUMS.txt。官网校验完成后会同步更新。\n\n" + SITE)

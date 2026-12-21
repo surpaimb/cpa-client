@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from http.client import IncompleteRead
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -81,6 +82,48 @@ def installer_names(version):
     return [f"CPA-{version}-{suffix}" for suffix in SUFFIXES]
 
 
+CHANNELS = ("csdn", "wx", "xhs", "jj", "zh", "bili", "dy", "check")
+
+
+def kit_name(version):
+    return f"CPA-{version}-channels.zip"
+
+
+def channel_names(version):
+    return [f"CPA-{version}-{ch}-{suffix}" for ch in CHANNELS for suffix in SUFFIXES]
+
+
+def unpack_kit(archive, version, dest):
+    # Exactly the fixed installer set. Never use archive paths as filesystem destinations.
+    manifest = {}
+    with zipfile.ZipFile(archive) as z:
+        expected = channel_names(version)
+        require(sorted(z.namelist()) == sorted(expected), "unexpected channel inventory")
+        for name in expected:
+            info = z.getinfo(name)
+            require(info.compress_type == zipfile.ZIP_STORED and 0 < info.file_size <= 64 * 1024**2,
+                    "invalid channel package")
+            path = dest / name
+            with z.open(info) as src, path.open("xb") as out:
+                copy_exact(src, out, info.file_size)
+            with path.open("rb") as f:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
+            manifest[name] = dict(size=info.file_size, digest="sha256:" + digest)
+            verify_file(path, manifest[name])
+    return manifest
+
+
+def channel_page(template, version, ch, metadata):
+    targets = {name: name.replace(f"CPA-{version}-", f"CPA-{version}-{ch}-")
+               for name in installer_names(version)}
+    page = render(template, version, {name: metadata[other] for name, other in targets.items()})
+    for name, other in targets.items():
+        page = page.replace("/downloads/" + name, "/downloads/" + other)
+    require(page.count("</main>") == 1, "missing main")
+    return page.replace("</main>", '<p class="channel-notice">渠道版首次从安装位置启动时，仅统计一次来源、系统和版本。'
+                        '<a href="/">下载不含统计的通用版</a></p></main>')
+
+
 def version_tuple(version):
     require(re.fullmatch(VERSION, version), "expected a stable version number")
     return tuple(map(int, version.split(".")))
@@ -91,7 +134,7 @@ def selected_assets(release, version):
     assets = {}
     for asset in release["assets"]:
         name = asset["name"]
-        if name not in (*names, SUMS):
+        if name not in (*names, SUMS, kit_name(version)):
             continue
         require(name not in assets and asset["state"] == "uploaded", "incomplete or duplicate asset")
         require(0 < asset["size"] <= (65536 if name == SUMS else MAX_INSTALLER),
@@ -183,8 +226,13 @@ def download(tag, asset, path):
     verify_file(path, asset)
 
 
+def manifest_names(version, assets):
+    names = installer_names(version)
+    return names + ([kit_name(version)] if kit_name(version) in assets else [])
+
+
 def checksum_text(version, assets):
-    return "".join(f"{assets[n]['digest'][7:]}  {n}\n" for n in installer_names(version))
+    return "".join(f"{assets[n]['digest'][7:]}  {n}\n" for n in manifest_names(version, assets))
 
 
 def check_manifest(path, version, assets):
@@ -195,7 +243,7 @@ def check_manifest(path, version, assets):
         match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](.+)", line)
         require(match and match[2] not in hashes, "invalid SHA256SUMS.txt")
         hashes[match[2]] = match[1].lower()
-    for name in installer_names(version):
+    for name in manifest_names(version, assets):
         require(hashes.get(name) == assets[name]["digest"][7:], "checksums disagree with GitHub")
 
 
@@ -243,12 +291,15 @@ def sync(root, template, release, key=None):
     assets = selected_assets(release, version)
     checksums = checksum_text(version, assets)
     page = render(template.read_text(encoding="utf-8"), version, assets)
+    kit = kit_name(version)
     if target.exists():
         require(target.is_dir() and not target.is_symlink(), "invalid release directory")
         require((target / SUMS).read_text() == checksums, "same tag has different assets; publish a new version")
         for name in installer_names(version):
             verify_file(target / name, assets[name])
         require((target / "index.html").read_text(encoding="utf-8") == page, "stored page differs from template")
+        if kit in assets:
+            require((target / "channels.sha256").is_file(), "missing installed channels")
         if key:
             # Backfill an existing verified release, e.g. when enabling updates.
             feed = update_feed(version, assets, key)
@@ -276,6 +327,16 @@ def sync(root, template, release, key=None):
                 check_manifest(stage / SUMS, version, assets)
             for name in installer_names(version):
                 download(tag, assets[name], dest / name)
+            if kit in assets:
+                download(tag, assets[kit], stage / kit)
+                meta = unpack_kit(stage / kit, version, dest)
+                sums = "".join(f"{a['digest'][7:]}  {n}\n" for n, a in meta.items())
+                (dest / "channels.sha256").write_text(sums, encoding="ascii")
+                for ch in CHANNELS:
+                    content = channel_page(template.read_text(encoding="utf-8"), version, ch, meta)
+                    content = content.replace(f"/downloads/CPA-{version}-SHA256SUMS.txt",
+                                              f"/downloads/CPA-{version}-channels.sha256")
+                    (dest / f"channel-{ch}.html").write_text(content, encoding="utf-8")
             (dest / SUMS).write_text(checksums, encoding="ascii")
             (dest / "index.html").write_text(page, encoding="utf-8")
             if key:
