@@ -36,7 +36,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 [申请合作](https://cpa.aishui.ren/partners/#apply) 使用 [GitHub Issue 表单](../.github/ISSUE_TEMPLATE/partnership.yml)，需要登录且内容公开。提交前请核对已有申请，不要填写密钥、个人联系信息或内部地址。网站不保存申请资料。请先在仓库默认分支启用表单，再部署入口。
 
-图标使用 [CPA Client](../src-tauri/icons/icon.png)、[EtherGate](https://ethergate.cn/console/icon.png)、[88API](https://88api.ai/assets/logo.png)、[无限星河](https://infistar.cc/app-icon.png)、[Apple 官网导航标志](https://www.apple.com/)、[Windows](https://learn.microsoft.com/en-us/media/logos/logo_Windows.svg) 和 [GitHub](https://github.githubassets.com/favicons/favicon.svg) 的官方资源。操作图标使用 [Tabler Icons 3.31.0](https://github.com/tabler/tabler-icons/tree/v3.31.0/icons/outline)，[MIT 许可](partners/icons/LICENSE)。图标均从本站加载。
+图标使用 [CPA Client](../src-tauri/icons/icon.png)、[EtherGate](https://ethergate.cn/console/brand/e2-brackets.svg)、[88API](https://88api.ai/assets/logo.png)、[无限星河](https://infistar.cc/app-icon.png)、[Apple 官网导航标志](https://www.apple.com/)、[Windows](https://learn.microsoft.com/en-us/media/logos/logo_Windows.svg) 和 [GitHub](https://github.githubassets.com/favicons/favicon.svg) 的官方资源。操作图标使用 [Tabler Icons 3.31.0](https://github.com/tabler/tabler-icons/tree/v3.31.0/icons/outline)，[MIT 许可](partners/icons/LICENSE)。图标均从本站加载。EtherGate 使用官网页头的「方括号之门」原始 SVG。更新时以页头标志为准，避免从浏览器缓存或旧版站点图标取图。
 
 ## 友情链接
 

@@ -11,10 +11,17 @@ location = /partners/ {
     add_header Referrer-Policy no-referrer;
     limit_except GET { deny all; }
 }
-location ~ "^/partners/icons/(?:(?:88api|ethergate|infistar)\.png|(?:apple|windows|github|arrow-right|arrow-up-right|book|chevron-right|circle-check|cube|file-pencil|plus|x)\.svg)$" {
+location ~ "^/partners/icons/(?:(?:88api|infistar)\.png|(?:ethergate|apple|windows|github|arrow-right|arrow-up-right|book|chevron-right|circle-check|cube|file-pencil|plus|x)\.svg)$" {
     try_files $uri =404;
     types { image/png png; image/svg+xml svg; }
     add_header X-Content-Type-Options nosniff;
     add_header Cache-Control "public, max-age=86400";
     limit_except GET { deny all; }
+}
+
+# Retired PNG. Do not forward stale image requests to the API.
+location = /partners/icons/ethergate.png {
+    add_header X-Robots-Tag "noindex, noimageindex" always;
+    add_header Cache-Control "no-store" always;
+    return 410;
 }

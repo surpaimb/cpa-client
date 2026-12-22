@@ -63,6 +63,14 @@ class SiteTest(unittest.TestCase):
                 if url.path.startswith("/partners/"):
                     self.assertRegex(url.path, allowed)
 
+    def test_ethergate_brand(self):
+        asset = "/partners/icons/ethergate.svg"
+        self.assertIn("方括号之门", (ROOT / asset[1:]).read_text())
+        for path, count in (("downloads/index.html", 2), ("partners/index.html", 1)):
+            images = [url for url in Page(path).assets if "ethergate" in url]
+            self.assertEqual(images, [asset] * count)
+        self.assertFalse((ROOT / asset[1:]).with_suffix(".png").exists())
+
     def test_next_release(self):
         template = (ROOT / "downloads/index.html").read_text(encoding="utf-8")
         version = "9.8.7"
