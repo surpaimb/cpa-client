@@ -1,0 +1,37 @@
+name: 申请生态合作
+description: 申请 CPA Client 兼容性测试、联合教程或合作展示
+title: "[生态合作] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢关注 CPA Client。请为标题补充项目名称。请先查看[已有申请](https://github.com/surpaimb/cpa-client/issues?q=is%3Aissue+%22%E7%94%9F%E6%80%81%E5%90%88%E4%BD%9C%22)，同一项目可在原申请下补充。
+        **本表单会创建公开的 GitHub Issue。** 我们在此回复。请勿提交任何 Key、账号、个人联系方式、内部地址或带令牌的链接。
+  - type: input
+    id: project
+    attributes:
+      label: 项目或服务商名称
+    validations:
+      required: true
+  - type: input
+    id: homepage
+    attributes:
+      label: 官网或公开项目地址
+      placeholder: https://example.com
+    validations:
+      required: true
+  - type: checkboxes
+    id: goals
+    attributes:
+      label: 希望开展的合作
+      options:
+        - label: 服务商接入与兼容性测试
+        - label: 联合图文教程
+        - label: 合作生态墙展示
+  - type: textarea
+    id: details
+    attributes:
+      label: 合作说明
+      description: 请简述用户场景、想接入的工具及公开文档链接。提交后我们会核对兼容性和展示范围。
+    validations:
+      required: true

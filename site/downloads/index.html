@@ -3,80 +3,77 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="下载 CPA 客户端 v0.2.2，支持 Windows x64、Apple 芯片和 Intel Mac。一键配置 Codex，自动同步可用模型。">
-  <title>下载 CPA 客户端 · macOS 与 Windows</title>
+  <title>CPA Client · AI 编程工具一键配置助手</title>
+  <meta name="description" content="下载 CPA Client v0.2.2，勾选 Codex 和 Claude Code，一键配置、同步模型、单独恢复。支持 macOS 和 Windows。">
   <link rel="canonical" href="https://cpa.aishui.ren/">
-  <link rel="icon" type="image/png" href="/downloads/cpa.png">
-  <link rel="stylesheet" href="/downloads/downloads.css">
-  <script defer src="/downloads/downloads.js"></script>
+  <link rel="icon" href="/downloads/cpa.png">
+  <link rel="stylesheet" href="/downloads/downloads.css?v=2">
+  <script defer src="/downloads/downloads.js?v=2"></script>
 </head>
-<body>
-  <svg aria-hidden="true" width="0" height="0" class="symbols" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6.5 5H19v12.5"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="12" fill="currentColor" fill-opacity=".19" stroke="none"/>
-      <path d="m6.8 12.2 3.6 3.6 6.9-7.1"/>
-    </symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M2.5 15.5v4c0 1 .6 1.5 1.5 1.5h16c.9 0 1.5-.5 1.5-1.5v-4"/></symbol>
-  </svg>
-
-  <header>
-    <span class="brand" lang="en">CPA Client</span>
-    <nav aria-label="帮助与源码">
-      <a id="guide-link" href="https://github.com/surpaimb/cpa-client#readme">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6C9.5 3.7 6 3.3 1.8 4.5v15c4.2-1.2 7.7-.8 10.2 1.5 2.5-2.3 6-2.7 10.2-1.5v-15C18 3.3 14.5 3.7 12 6Zm0 0v15"/></svg>
-        安装指南
-      </a>
-      <a href="https://github.com/surpaimb/cpa-client" target="_blank" rel="noopener noreferrer">
-        <svg class="solid" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 .55a11.73 11.73 0 0 0-3.71 22.86c.59.1.8-.26.8-.57v-2.22c-3.26.72-3.95-1.39-3.95-1.39-.54-1.36-1.31-1.72-1.31-1.72-1.06-.73.08-.72.08-.72 1.18.08 1.8 1.2 1.8 1.2 1.04 1.8 2.75 1.28 3.42.98.1-.76.41-1.27.75-1.57-2.6-.3-5.34-1.31-5.34-5.8 0-1.29.46-2.34 1.21-3.17-.12-.3-.52-1.5.12-3.12 0 0 .98-.32 3.22 1.21a11.2 11.2 0 0 1 5.87 0c2.23-1.53 3.21-1.21 3.21-1.21.64 1.62.24 2.82.12 3.12.75.83 1.21 1.88 1.21 3.17 0 4.5-2.74 5.5-5.36 5.79.43.37.8 1.08.8 2.18v3.27c0 .32.22.68.81.57A11.73 11.73 0 0 0 12 .55Z"/></svg>
-        GitHub<svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
-      </a>
+<body class="home">
+  <header class="wrap">
+    <a href="/" class="brand"><img class="mark cpa" src="/downloads/cpa.png" width="72" height="72" alt="">CPA Client</a>
+    <nav aria-label="主导航">
+      <a href="#download" aria-current="page">下载</a>
+      <a href="https://github.com/surpaimb/cpa-client#图文教程" data-dialog="guide">接入指南</a>
+      <a href="/partners/">合作生态</a>
+      <a class="source" href="https://github.com/surpaimb/cpa-client" rel="noopener noreferrer" target="_blank"><img class="mark github" src="/partners/icons/github.svg" width="72" height="72" alt="">GitHub<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a>
     </nav>
   </header>
-  <main>
-    <div class="halo" aria-hidden="true">
-      <div class="app"><img src="/downloads/cpa.png" width="512" height="512" alt="" fetchpriority="high"></div>
+  <main class="wrap">
+    <div class="halo"><div class="app"><img class="mark cpa" src="/downloads/cpa.png" width="72" height="72" alt=""></div></div>
+    <h1>一个 Key，<wbr>搞定你的 AI 编程工具</h1>
+    <p class="intro">勾选工具，一键配置，自动同步模型。</p>
+    <div class="platforms" id="download">
+      <div id="mac" class="choice">
+        <a class="download" href="/downloads/CPA-0.2.2-macos-universal.dmg" download aria-label="下载 macOS 版，1.9 MB" title="macOS 12+ · Apple 芯片和 Intel"><span class="os-icon"><img class="mark apple" src="/partners/icons/apple.svg" width="14" height="44" alt=""></span>下载 macOS 版<small>1.9 MB</small></a>
+      </div>
+      <div id="win" class="choice">
+        <a class="download" href="/downloads/CPA-0.2.2-windows-x64-setup.exe" download aria-label="下载 Windows 版，5.4 MB" title="Windows x64 · 需要 WebView2"><img class="mark windows" src="/partners/icons/windows.svg" width="72" height="72" alt="">下载 Windows 版<small>5.4 MB</small></a>
+      </div>
     </div>
-    <h1>下载 CPA 客户端</h1>
-    <p class="intro">一键配置 Codex，自动同步可用模型。</p>
-    <div class="platforms">
-      <section id="mac" aria-labelledby="mac-name">
-        <div class="system">
-          <svg class="logo" aria-hidden="true" viewBox="0 0 24 24">
-            <path d="M17.03.5c.15 1.37-.49 2.85-1.39 3.88-1 1.13-2.48 1.96-3.87 1.85-.2-1.36.52-2.87 1.4-3.84C14.13 1.27 15.8.52 17.03.5ZM21.69 17.34c-.54 1.25-.79 1.8-1.5 2.91-1.01 1.55-2.43 3.46-4.19 3.48-1.57.01-1.96-1.02-4.08-1.01-2.12.01-2.56 1.03-4.13 1.01-1.76-.01-3.09-1.74-4.1-3.27-2.8-4.3-3.11-9.32-1.36-11.98C3.57 6.6 5.54 5.5 7.4 5.5c1.9 0 3.09 1.05 4.65 1.05 1.51 0 2.44-1.05 4.63-1.05 1.65 0 3.39.88 4.63 2.38-4.05 2.15-3.39 7.89.38 9.46Z"/>
-          </svg>
-          <h2 id="mac-name" lang="en">macOS</h2>
-          <span class="detected" hidden><svg class="icon" aria-hidden="true"><use href="#check"/></svg>当前系统</span>
-        </div>
-        <p>macOS 12+ · Apple 芯片和 Intel</p>
-        <a class="download" href="/downloads/CPA-0.2.2-macos-universal.dmg" download aria-label="下载 DMG，macOS 通用版，1.9 MB">
-          <svg class="icon" aria-hidden="true"><use href="#down"/></svg>下载 DMG<span>1.9 MB</span>
-        </a>
-      </section>
-      <section id="win" aria-labelledby="win-name">
-        <div class="system">
-          <svg class="logo" aria-hidden="true" viewBox="0 0 24 24"><path d="M0 2.5 10.1 1.1v10.2H0ZM11.5 1 24 0v11.3H11.5ZM0 12.7h10.1v10.1L0 21.45Zm11.5 0H24V24l-12.5-1.06Z"/></svg>
-          <h2 id="win-name" lang="en">Windows</h2>
-          <span class="detected" hidden><svg class="icon" aria-hidden="true"><use href="#check"/></svg>当前系统</span>
-        </div>
-        <p>Windows x64 · 需要 WebView2</p>
-        <a class="download" href="/downloads/CPA-0.2.2-windows-x64-setup.exe" download aria-label="下载 EXE，Windows x64 版，5.4 MB">
-          <svg class="icon" aria-hidden="true"><use href="#down"/></svg>下载 EXE<span>5.4 MB</span>
-        </a>
-      </section>
-    </div>
-  </main>
-  <footer class="Footer">
     <div class="release-links">
-      <span>v0.2.2</span>
-      <a href="https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2" target="_blank" rel="noopener noreferrer">
-        版本说明<svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
-      </a>
-      <a href="/downloads/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">
-        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 1.5c2.3 1.8 5.5 3 9 3.6V12c0 4.7-3.9 8.1-9 10.5C6.9 20.1 3 16.7 3 12V5.1C6.5 4.5 9.7 3.3 12 1.5Z"/><path d="m8 11.8 2.8 2.8 5.2-5.2"/></svg>
-        SHA-256 校验
-      </a>
+      <a href="https://github.com/surpaimb/cpa-client/releases/tag/v0.2.2" title="查看版本说明"><span>v0.2.2</span></a>
+      <a href="https://github.com/surpaimb/cpa-client#下载" data-dialog="guide">安装指南<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a>
+      <a href="/downloads/SHA256SUMS.txt">SHA-256 校验</a>
     </div>
+    <section aria-labelledby="provider-title" id="providers">
+      <div class="section-title">
+        <h2 id="provider-title">内置服务商</h2>
+        <a href="https://github.com/surpaimb/cpa-client#选择服务商" data-dialog="keys">还没有 Key？<img class="ui" src="/partners/icons/chevron-right.svg" width="20" height="20" alt=""></a>
+      </div>
+      <div class="providers">
+        <a href="#provider-cpa" id="select-cpa"><img class="mark cpa" src="/downloads/cpa.png" width="72" height="72" alt="">CPA</a>
+        <a href="#provider-ethergate" id="select-ethergate"><img class="mark ethergate" src="/partners/icons/ethergate.png" width="72" height="72" alt="">EtherGate</a>
+        <a href="#provider-88api" id="select-88api"><img class="mark api88" src="/partners/icons/88api.png" width="72" height="72" alt="">88API</a>
+        <a href="#provider-infistar" id="select-infistar"><img class="mark infistar" src="/partners/icons/infistar.png" width="72" height="72" alt="">无限星河</a>
+        <a href="#provider-custom" id="select-custom"><span class="plus"><img class="ui" src="/partners/icons/plus.svg" width="20" height="20" alt=""></span>自定义地址</a>
+      </div>
+      <div class="provider" id="provider-cpa">
+        <div class="identity"><img class="mark cpa" src="/downloads/cpa.png" width="72" height="72" alt=""><div><h3>CPA</h3><p>默认网关 · 联系管理员获取客户端 Key</p></div></div>
+        <div class="actions"><a class="button primary" href="cpaclient://setup?url=https%3A%2F%2Fcpa.aishui.ren%2Fv1">用 CPA Client 配置</a><a class="button outline" href="https://github.com/surpaimb/cpa-client#图文教程" data-dialog="guide">接入指南</a></div>
+      </div>
+      <div class="provider" id="provider-ethergate">
+        <div class="identity"><img class="mark ethergate" src="/partners/icons/ethergate.png" width="72" height="72" alt=""><div><h3>EtherGate</h3><p>在 EtherGate 控制台创建对应的 Key</p></div></div>
+        <div class="actions"><a class="button primary" href="cpaclient://setup?url=https%3A%2F%2Fethergate.cn%2Fv1">用 CPA Client 配置</a><a class="button outline" href="https://ethergate.cn/console/login?next=%2Fworkspaces%2Fdefault%2Fkeys" rel="noopener noreferrer" target="_blank">获取 Key<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></div>
+      </div>
+      <div class="provider" id="provider-88api">
+        <div class="identity"><img class="mark api88" src="/partners/icons/88api.png" width="72" height="72" alt=""><div><h3>88API</h3><p>按 88API 文档创建客户端 Key</p></div></div>
+        <div class="actions"><a class="button primary" href="cpaclient://setup?url=https%3A%2F%2Fapi.88api.net%2Fv1">用 CPA Client 配置</a><a class="button outline" href="https://88api.ai/zh/docs/" rel="noopener noreferrer" target="_blank">创建 Key 指南<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></div>
+      </div>
+      <div class="provider" id="provider-infistar">
+        <a class="case-label" href="/partners/">合作生态</a>
+        <div class="identity"><img class="mark infistar" src="/partners/icons/infistar.png" width="72" height="72" alt=""><div><h3>无限星河 Infistar</h3><p>Codex · Claude Code</p></div></div>
+        <div class="actions"><a class="button primary" href="cpaclient://setup?url=https%3A%2F%2Finfistar.cc%2Fv1">用 CPA Client 配置</a><a class="button outline" href="/guides/infistar/">查看联合教程<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></div>
+      </div>
+      <div class="provider" id="provider-custom">
+        <div class="identity"><img class="ui" src="/partners/icons/plus.svg" width="20" height="20" alt=""><div><h3>自定义地址</h3><p>在客户端选择「自定义」，核对网关地址后再填写 Key。</p></div></div>
+        <div class="actions"><a class="button outline" href="https://github.com/surpaimb/cpa-client#选择服务商" rel="noopener noreferrer" target="_blank">查看配置说明<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></div>
+      </div>
+    </section>
+    <p class="invitation">让用户更快接入你的服务<a href="/partners/#apply">申请合作<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></p>
+  </main>
+  <footer class="wrap Footer">
     <div class="linkrow" role="group" aria-labelledby="friends-title">
       <h2 id="friends-title">友情链接</h2>
       <div class="linkgrid">
@@ -84,37 +81,31 @@
            title="访问 Modelflare（新标签页）" aria-label="访问 Modelflare，在新标签页打开">
           <img src="/downloads/links/modelflare.svg" width="54" height="54" alt="">
           <span lang="en">Modelflare</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <a href="https://github.com/QuantumNous/new-api" target="_blank" rel="noopener noreferrer"
            title="访问 New API（新标签页）" aria-label="访问 New API，在新标签页打开">
           <img src="/downloads/links/new-api.png" width="54" height="54" alt="">
           <span lang="en">New API</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <a href="https://github.com/Wei-Shaw/sub2api" target="_blank" rel="noopener noreferrer"
            title="访问 Sub2API（新标签页）" aria-label="访问 Sub2API，在新标签页打开">
           <img src="/downloads/links/sub2api.svg" width="54" height="54" alt="">
           <span lang="en">Sub2API</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <a href="https://github.com/farion1231/cc-switch" target="_blank" rel="noopener noreferrer"
            title="访问 CC Switch（新标签页）" aria-label="访问 CC Switch，在新标签页打开">
           <img src="/downloads/links/cc-switch.png" width="54" height="54" alt="">
           <span lang="en">CC Switch</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <a href="https://opencode.ai/" target="_blank" rel="noopener noreferrer"
            title="访问 OpenCode（新标签页）" aria-label="访问 OpenCode，在新标签页打开">
           <img src="/downloads/links/opencode.svg" width="54" height="54" alt="">
           <span lang="en">OpenCode</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
         <a href="https://www.cherry-ai.com/" target="_blank" rel="noopener noreferrer"
            title="访问 Cherry Studio（新标签页）" aria-label="访问 Cherry Studio，在新标签页打开">
           <img src="/downloads/links/cherry-studio.png" width="54" height="54" alt="">
           <span lang="en">Cherry Studio</span>
-          <svg class="icon arrow" aria-hidden="true"><use href="#arrow"/></svg>
         </a>
       </div>
     </div>
@@ -124,21 +115,35 @@
     </div>
   </footer>
   <dialog id="guide" aria-labelledby="guide-title">
-    <form method="dialog">
-      <h2 id="guide-title">安装指南</h2>
-      <button aria-label="关闭安装指南" title="关闭" autofocus><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
-    </form>
-    <h3>macOS</h3>
-    <p>打开 DMG，把 CPA 拖到「应用程序」，推出磁盘映像后再从「应用程序」打开 CPA。此版本未经 Apple 公证。</p>
-    <h3>Windows</h3>
-    <p>运行 EXE，按提示安装。需要 WebView2。此版本未签名，系统可能提示发布者未知。</p>
-    <h3>接入 Codex</h3>
+    <div class="dialog-title">
+      <h2 id="guide-title">安装与接入指南</h2>
+      <form method="dialog"><button aria-label="关闭" title="关闭" autofocus><img class="ui" src="/partners/icons/x.svg" width="20" height="20" alt=""></button></form>
+    </div>
+    <h3>安装 CPA Client</h3>
+    <p>macOS 12 及以上，支持 Apple 芯片和 Intel。打开 DMG，把 CPA 拖入「应用程序」后打开。当前版本未经 Apple 公证。</p>
+    <p>Windows x64 请运行 EXE，缺少 WebView2 时安装程序会尝试补装。当前安装包未签名，系统可能提示发布者未知。</p>
+    <h3>配置编程工具</h3>
     <ol>
-      <li>确认已安装新版 Codex，打开 CPA，输入专用的 CPA 客户端 Key。</li>
-      <li>勾选 Codex，点击「一键配置」。</li>
-      <li>完全退出并重启 Codex，新建会话即可使用。</li>
+      <li>先安装需要的工具。打开 CPA Client，选择发放 Key 的服务商，核对地址后粘贴客户端 Key。</li>
+      <li>勾选 Codex 或 Claude Code，点击「一键配置」并确认。OpenCode、OpenClaw 和 Pi 为预览功能。</li>
+      <li>完全退出并重启所选工具，新建会话测试。模型和费用取决于你的服务商与账号。</li>
     </ol>
-    <p class="hint">配置后，模型请求会发送到 cpa.aishui.ren。退出 CPA 会暂停同步，保留现有设置。移动或卸载前请点击「恢复原配置」并确认。</p>
+    <p>配置后请求和相关项目内容将发往所选服务商。退出 CPA 会暂停同步并保留配置，卸载前请先恢复原配置。</p>
+    <div class="actions"><a class="jump" href="https://github.com/surpaimb/cpa-client#图文教程" rel="noopener noreferrer" target="_blank">完整图文指南<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a><a href="/guides/infistar/">无限星河教程</a></div>
+  </dialog>
+  <dialog id="keys" aria-labelledby="keys-title">
+    <div class="dialog-title">
+      <h2 id="keys-title">如何获取 Key？</h2>
+      <form method="dialog"><button aria-label="关闭" title="关闭" autofocus><img class="ui" src="/partners/icons/x.svg" width="20" height="20" alt=""></button></form>
+    </div>
+    <p>安装包不含 Key 或额度。请使用发放 Key 的服务商地址，在客户端内填写，网页不收集 Key。</p>
+    <ul>
+      <li>CPA · 联系你的 CPA 网关管理员获取客户端 Key。</li>
+      <li><a class="jump" href="https://ethergate.cn/console/login?next=%2Fworkspaces%2Fdefault%2Fkeys" rel="noopener noreferrer" target="_blank">EtherGate 密钥控制台<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></li>
+      <li><a class="jump" href="https://88api.ai/zh/docs/" rel="noopener noreferrer" target="_blank">88API 创建 Key 指南<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></li>
+      <li><a class="jump" href="https://infistar.cc/register" rel="noopener noreferrer" target="_blank">注册无限星河<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a> · <a class="jump" href="https://infistar.cc/keys" rel="noopener noreferrer" target="_blank">创建令牌<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></li>
+    </ul>
+    <p>使用其他网关时，请向服务商确认 API 地址和支持的工具。请勿粘贴登录密码或管理密钥。</p>
   </dialog>
 </body>
 </html>

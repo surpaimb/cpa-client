@@ -6,7 +6,7 @@ Windows 和 macOS 支持 Codex 桌面端、Codex CLI 和 Claude Code。OpenCode�
 
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
 
-[下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md)
+[下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md) · [合作生态](https://cpa.aishui.ren/partners/) · [申请合作](https://cpa.aishui.ren/partners/#apply)
 
 ## 下载
 

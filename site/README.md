@@ -1,4 +1,4 @@
-# CPA 客户端下载页
+# CPA Client 官网
 
 [线上下载页](https://cpa.aishui.ren) 的静态文件位于 [downloads/](downloads/)。页面在浏览器本地识别系统。无法识别或禁用 JavaScript 时，两个下载链接仍可用。
 
@@ -14,10 +14,11 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 ## 首页路由
 
-[nginx/](nginx/) 提供可选的 Nginx 配置示例。只需将 `downloads/` 目录及安装包放到站点根目录下，两个配置片段放在站点根目录之外。
+[nginx/](nginx/) 提供可选的 Nginx 配置示例。将 `downloads/`、`partners/`、`guides/infistar/` 目录及安装包放到站点根目录下，配置片段放在站点根目录之外。
 
 - 在 `http` 块中引入 [home-map.inc](nginx/home-map.inc)。
 - 在已有的 HTTPS `server` 块中引入 [downloads.inc](nginx/downloads.inc)。该示例沿用 `server` 的 `root`，保留原有的 API 和管理后台代理。已有同名下载路由时先合并配置。
+- 同一个 HTTPS `server` 还需引入 [partners.inc](nginx/partners.inc) 和 [infistar-guide.inc](nginx/infistar-guide.inc)。片段沿用站点的静态文件根目录。上线前检查 Nginx 配置，只平滑重载。
 
 普通浏览器访问 `/` 时会直接显示下载页。明确请求 `application/json` 的根路径请求继续交给原服务。`/downloads/` 也可独立访问。
 
@@ -26,6 +27,16 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 按[发布约定](sync/)推送版本标签，GitHub Actions 会构建并发布两个安装包。服务器校验通过后会在 `releases/` 下生成版本目录并切换 `current` 链接。首页和 `/downloads/` 优先读取 `releases/current/index.html`，首次同步前使用静态预览页。旧版的带版本号下载链接保持可用。
 
 发布安装包无需修改 HTML 或 Nginx。页面布局、系统要求、签名提示等文本有变动时，仍需单独更新页面模板和静态资源。
+
+## 服务商与合作生态
+
+[首页](https://cpa.aishui.ren/)展示内置服务商及自定义地址。选择服务商仅切换网页说明。配置按钮向桌面客户端传递固定的公开地址，不接收 Key，也不转发访问参数。默认展示无限星河案例，客户端的默认服务商仍为 CPA。
+
+[合作生态](https://cpa.aishui.ren/partners/)独立展示双方已确认的案例。它只读本站公开更新清单中的版本号，生成与首页一致的通用包地址。无脚本或清单不可用时，按钮回到首页相应的下载区。首页和渠道页仍由同步程序生成。变更模板时，用同步程序的 `render` 与 `channel_page` 重新渲染当前版本及各渠道 HTML，并同步替换安装的模板副本。沿用原有文件、校验清单和签名，不重建安装包。
+
+[申请合作](https://cpa.aishui.ren/partners/#apply) 使用 [GitHub Issue 表单](../.github/ISSUE_TEMPLATE/partnership.yml)，需要登录且内容公开。提交前请核对已有申请，不要填写密钥、个人联系信息或内部地址。网站不保存申请资料。请先在仓库默认分支启用表单，再部署入口。
+
+图标使用 [CPA Client](../src-tauri/icons/icon.png)、[EtherGate](https://ethergate.cn/console/icon.png)、[88API](https://88api.ai/assets/logo.png)、[无限星河](https://infistar.cc/app-icon.png)、[Apple 官网导航标志](https://www.apple.com/)、[Windows](https://learn.microsoft.com/en-us/media/logos/logo_Windows.svg) 和 [GitHub](https://github.githubassets.com/favicons/favicon.svg) 的官方资源。操作图标使用 [Tabler Icons 3.31.0](https://github.com/tabler/tabler-icons/tree/v3.31.0/icons/outline)，[MIT 许可](partners/icons/LICENSE)。图标均从本站加载。
 
 ## 友情链接
 
