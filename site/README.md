@@ -34,7 +34,9 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory site
 
 [合作生态](https://cpa.aishui.ren/partners/)独立展示双方已确认的案例。它只读本站公开更新清单中的版本号，生成与首页一致的通用包地址。无脚本或清单不可用时，按钮回到首页相应的下载区。首页和渠道页仍由同步程序生成。变更模板时，用同步程序的 `render` 与 `channel_page` 重新渲染当前版本及各渠道 HTML，并同步替换安装的模板副本。沿用原有文件、校验清单和签名，不重建安装包。
 
-[申请合作](https://cpa.aishui.ren/partners/#apply) 使用 [GitHub Issue 表单](../.github/ISSUE_TEMPLATE/partnership.yml)，需要登录且内容公开。提交前请核对已有申请，不要填写密钥、个人联系信息或内部地址。网站不保存申请资料。请先在仓库默认分支启用表单，再部署入口。
+[申请合作](https://cpa.aishui.ren/partners/#apply) 可以直接填写项目介绍和联系邮箱，免登录。合作方向可多选。提交后请保留申请编号，进展通过邮件沟通。请勿填写 API Key、密码或内部地址。已在 GitHub 提交过的合作可继续在原 Issue 补充。
+
+[收件服务部署及运维说明](intake/)涵盖接口、独立收件队列和邮件交接。普通静态预览只展示表单，未部署收件服务时无法提交。
 
 图标使用 [CPA Client](../src-tauri/icons/icon.png)、[EtherGate](https://ethergate.cn/console/brand/e2-brackets.svg)、[88API](https://88api.ai/assets/logo.png)、[无限星河](https://infistar.cc/app-icon.png)、[Apple 官网导航标志](https://www.apple.com/)、[Windows](https://learn.microsoft.com/en-us/media/logos/logo_Windows.svg) 和 [GitHub](https://github.githubassets.com/favicons/favicon.svg) 的官方资源。操作图标使用 [Tabler Icons 3.31.0](https://github.com/tabler/tabler-icons/tree/v3.31.0/icons/outline)，[MIT 许可](partners/icons/LICENSE)。图标均从本站加载。EtherGate 使用官网页头的「方括号之门」原始 SVG。更新时以页头标志为准，避免从浏览器缓存或旧版站点图标取图。
 

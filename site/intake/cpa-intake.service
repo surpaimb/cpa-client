@@ -1,0 +1,25 @@
+[Unit]
+Description=CPA Client partnership form
+Requires=cpa-intake.socket
+After=cpa-intake.socket
+
+[Service]
+User=cpa-intake
+Group=cpa-intake
+StateDirectory=cpa-intake
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/cpa-intake/intake.py serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+MemoryMax=96M

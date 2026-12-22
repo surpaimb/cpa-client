@@ -37,9 +37,13 @@ class SiteTest(unittest.TestCase):
         self.assertIn("/partners/#apply", home.links)
         self.assertIn("apply", partner.ids)
         self.assertIn("/guides/infistar/", partner.links)
-        self.assertIn("https://github.com/surpaimb/cpa-client/issues/new?template=partnership.yml",
-                      partner.links)
-        self.assertTrue((ROOT.parent / ".github/ISSUE_TEMPLATE/partnership.yml").is_file())
+        self.assertEqual(partner.links.count("#apply"), 2)
+        self.assertFalse(any("issues/new" in link for link in partner.links))
+        page = (ROOT / "partners/index.html").read_text()
+        for marker in ('action="/partners/apply"', 'id="request"', 'id="number"', 'id="email"'):
+            self.assertIn(marker, page)
+        for marker in ("DEMO-001", "预览收件与回复", "GitHub 公开提交"):
+            self.assertNotIn(marker, page)
         for href in partner.links:
             if href.startswith("/#"):
                 self.assertIn(href[2:], home.ids)
@@ -52,7 +56,7 @@ class SiteTest(unittest.TestCase):
 
     def test_local_assets(self):
         config = (ROOT / "nginx/partners.inc").read_text()
-        allowed = re.search(r'location ~ "([^"]+)"', config)[1]
+        allowed = "|".join(re.findall(r'location ~ "([^"]+)"', config))
         for file in ("downloads/index.html", "partners/index.html"):
             page = Page(file)
             self.assertEqual(len(page.ids), len(set(page.ids)))

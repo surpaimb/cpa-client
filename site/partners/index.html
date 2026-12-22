@@ -9,8 +9,11 @@
   <link rel="icon" href="/downloads/cpa.png">
   <link rel="stylesheet" href="/downloads/downloads.css?v=2">
   <script defer src="/downloads/downloads.js?v=2"></script>
+  <link rel="stylesheet" href="/partners/apply.css?v=1">
+  <script defer src="/partners/apply.js?v=1"></script>
 </head>
 <body class="partners">
+  <noscript>在线申请合作需要启用 JavaScript。启用后请重新加载本页。</noscript>
   <header class="wrap">
     <a href="/" class="brand"><img class="mark cpa" src="/downloads/cpa.png" width="72" height="72" alt="">CPA Client</a>
     <nav aria-label="主导航">
@@ -37,7 +40,7 @@
     </section>
     <div class="section-title">
       <h1>合作生态</h1>
-      <a class="button outline" href="https://github.com/surpaimb/cpa-client/issues/new?template=partnership.yml" data-dialog="apply">申请合作<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a>
+      <a class="button outline" href="#apply" data-dialog="apply">申请合作<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a>
     </div>
     <section class="story" aria-labelledby="case-title">
       <div>
@@ -57,7 +60,7 @@
     <section class="how" id="join">
       <h2>如何加入合作生态？</h2>
       <ol>
-        <li><a href="https://github.com/surpaimb/cpa-client/issues/new?template=partnership.yml" data-dialog="apply"><img class="ui" src="/partners/icons/file-pencil.svg" width="20" height="20" alt=""><span><strong>提交申请</strong>填写合作意向</span></a><img class="ui" src="/partners/icons/arrow-right.svg" width="20" height="20" alt=""></li>
+        <li><a href="#apply" data-dialog="apply"><img class="ui" src="/partners/icons/file-pencil.svg" width="20" height="20" alt=""><span><strong>提交申请</strong>填写合作意向</span></a><img class="ui" src="/partners/icons/arrow-right.svg" width="20" height="20" alt=""></li>
         <li><img class="ui" src="/partners/icons/cube.svg" width="20" height="20" alt=""><span><strong>兼容性实测</strong>完成接入与验证</span><img class="ui" src="/partners/icons/arrow-right.svg" width="20" height="20" alt=""></li>
         <li><img class="ui" src="/partners/icons/book.svg" width="20" height="20" alt=""><span><strong>发布联合教程</strong>面向用户共同推广</span></li>
       </ol>
@@ -130,16 +133,206 @@
     <p>配置后请求和相关项目内容将发往所选服务商。退出 CPA 会暂停同步并保留配置，卸载前请先恢复原配置。</p>
     <div class="actions"><a class="jump" href="https://github.com/surpaimb/cpa-client#图文教程" rel="noopener noreferrer" target="_blank">完整图文指南<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a><a href="/guides/infistar/">无限星河教程</a></div>
   </dialog>
-  <dialog id="apply" aria-labelledby="apply-title">
-    <div class="dialog-title">
-      <h2 id="apply-title">申请生态合作</h2>
-      <form method="dialog"><button aria-label="关闭" title="关闭" autofocus><img class="ui" src="/partners/icons/x.svg" width="20" height="20" alt=""></button></form>
-    </div>
-    <p>欢迎 API 服务商和开源项目共同测试接入、编写使用教程、申请合作展示。</p>
-    <h3>提交前准备</h3>
-    <ul><li>项目名称及官网或公开仓库</li><li>希望接入的工具、合作方式和公开文档</li></ul>
-    <p>申请将通过 GitHub 公开提交，需要登录。我们会在原申请下回复。请勿填写 Key、个人联系方式或内部地址。</p>
-    <div class="actions"><a class="button primary" href="https://github.com/surpaimb/cpa-client/issues/new?template=partnership.yml" rel="noopener noreferrer" target="_blank">在 GitHub 填写申请<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a><a class="jump" href="https://github.com/surpaimb/cpa-client/blob/main/docs/provider-setup.md" rel="noopener noreferrer" target="_blank">接入文档<img class="ui" src="/partners/icons/arrow-up-right.svg" width="20" height="20" alt=""></a></div>
-  </dialog>
+  <dialog id="apply" aria-labelledby="dialogTitle">
+  <div class="inner">
+    <button id="close" class="tiny" aria-label="关闭" title="关闭"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-x"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" />
+</svg></button>
+    <section id="entry">
+      <div class="titlebar"><img src="/downloads/cpa.png" alt="" width="49" height="49"><h2 id="dialogTitle" tabindex="-1" autofocus>申请合作</h2></div>
+      <p class="lead">无需登录，审核进展会发到你的邮箱。</p>
+      <form id="request" method="post" action="/partners/apply" novalidate autocomplete="off">
+        <fieldset><legend>合作方向<span>选填，可多选</span></legend>
+          <div class="choices">
+            <label><input type="checkbox" value="接入测试"><span><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-cube"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M21 16.008v-8.018a1.98 1.98 0 0 0 -1 -1.717l-7 -4.008a2.016 2.016 0 0 0 -2 0l-7 4.008c-.619 .355 -1 1.01 -1 1.718v8.018c0 .709 .381 1.363 1 1.717l7 4.008a2.016 2.016 0 0 0 2 0l7 -4.008c.619 -.355 1 -1.01 1 -1.718z" />
+  <path d="M12 22v-10" />
+  <path d="M12 12l8.73 -5.04" />
+  <path d="M3.27 6.96l8.73 5.04" />
+</svg>接入测试</span></label>
+            <label><input type="checkbox" value="联合教程"><span><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-book"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0" />
+  <path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0" />
+  <path d="M3 6l0 13" />
+  <path d="M12 6l0 13" />
+  <path d="M21 6l0 13" />
+</svg>联合教程</span></label>
+            <label><input type="checkbox" value="生态墙展示"><span><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-layout-grid"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+  <path d="M14 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+  <path d="M4 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+  <path d="M14 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" />
+</svg>生态墙展示</span></label>
+          </div>
+        </fieldset>
+        <div class="fieldrow"><label for="intro">项目介绍</label><button type="button" id="example"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-file-text"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M14 3v4a1 1 0 0 0 1 1h4" />
+  <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" />
+  <path d="M9 9l1 0" />
+  <path d="M9 13l6 0" />
+  <path d="M9 17l6 0" />
+</svg><span>填入示例</span></button></div>
+        <div id="textframe" class="field">
+          <textarea id="intro" required aria-describedby="intro-error" placeholder="请写下项目名称、官网或仓库链接，以及你希望如何合作。" maxlength="4000" rows="4" spellcheck="false"></textarea>
+          <div class="meter"><span id="count">0</span> / 4000</div>
+        </div>
+        <p class="error" role="alert" id="intro-error" hidden></p>
+        <div class="fieldrow emailrow"><label for="email">联系邮箱</label><span id="recognized" role="status" hidden><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-check"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M5 12l5 5l10 -10" />
+</svg>已从介绍中识别</span></div>
+        <div class="field" id="mailframe"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-mail"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10z" />
+  <path d="M3 7l9 6l9 -6" />
+</svg><input type="email" id="email" required aria-describedby="email-error" placeholder="name@example.com" maxlength="254" autocomplete="off" spellcheck="false" inputmode="email" autocapitalize="none"></div>
+        <p class="error" role="alert" id="email-error" hidden></p>
+        <div class="sendrow">
+          <p class="safe"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-lock"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z" />
+  <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+  <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+</svg><span>仅用于合作沟通，请勿填写密钥。</span></p>
+          <button class="cta" id="submit" disabled type="submit"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-send"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M10 14l11 -11" />
+  <path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5" />
+</svg><span>提交申请</span></button>
+        </div>
+        <p class="error" role="alert" tabindex="-1" id="failure" hidden></p>
+      </form>
+    </section>
+    <section id="done" hidden>
+      <div class="result-icon"><svg aria-hidden="true" focusable="false"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="icon icon-tabler icons-tabler-outline icon-tabler-mail-check"
+>
+  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+  <path d="M11 19h-6a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v6" />
+  <path d="M3 7l9 6l9 -6" />
+  <path d="M15 19l2 2l4 -4" />
+</svg></div>
+      <h2 id="successTitle" tabindex="-1">已收到你的合作申请</h2>
+      <p>我们会将审核进展发至</p><strong id="confirmed"></strong>
+      <p class="receipt">申请编号 <bdi id="number"></bdi></p>
+      <p class="remind">如需补充材料，直接回复邮件即可。</p>
+      <button class="cta" id="back">返回合作生态</button>
+    </section>
+  </div>
+</dialog>
 </body>
 </html>

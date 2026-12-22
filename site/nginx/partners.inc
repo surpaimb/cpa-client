@@ -25,3 +25,28 @@ location = /partners/icons/ethergate.png {
     add_header Cache-Control "no-store" always;
     return 410;
 }
+
+location ~ "^/partners/apply\.(css|js)$" {
+    try_files $uri =404;
+    types { text/css css; application/javascript js; }
+    add_header X-Content-Type-Options nosniff;
+    add_header Cache-Control no-cache;
+    limit_except GET { deny all; }
+}
+
+location = /partners/apply {
+    if ($request_method != POST) { return 405; }
+    if ($args != "") { return 400; }
+    access_log off;
+    client_max_body_size 24k;
+    client_body_buffer_size 32k;
+    client_body_timeout 10s;
+    proxy_pass_request_headers off;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header Content-Type $content_type;
+    proxy_set_header X-Intake-Source $remote_addr;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 8s;
+    proxy_next_upstream off;
+    proxy_pass http://unix:/etc/nginx/conf.d/cpa-intake.sock:/partners/apply;
+}

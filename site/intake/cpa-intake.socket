@@ -1,0 +1,12 @@
+[Unit]
+Description=Private CPA Client intake socket for the nginx worker
+After=local-fs.target
+
+[Socket]
+ListenStream=/docker/nginx/conf.d/cpa-intake.sock
+SocketGroup=101
+SocketMode=0660
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target
