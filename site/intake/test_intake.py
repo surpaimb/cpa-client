@@ -49,6 +49,13 @@ class Tests(unittest.TestCase):
         self.assertEqual([], app.queue(self.db, "pending"))
         self.receive(intro="测" * 4000, goals=[])
 
+    def test_plus_alias_in_both_fields(self):
+        alias = "contact+cpa-intake-check@partner.invalid"
+        number = self.receive(email=alias, intro="合作联络 " + alias)
+        self.assertEqual(app.queue(self.db, "show", number)["form"]["email"], alias)
+        with self.assertRaisesRegex(app.Invalid, "private"):
+            self.receive(intro="请联系 cpa_" + "x" * 36)
+
     def test_repeat_and_limit(self):
         number = self.receive()
         self.assertEqual(self.receive(email=self.item["email"].upper()), number)

@@ -57,7 +57,7 @@
     const text = intro.value.trim(),
       address = mail.value.trim();
     const sensitive =
-      /(?:\b(?:sk|cpa|cr)[-_][a-z0-9_-]{10,}|bearer\s+\S{8,}|(?:密钥|密码|api[_ -]?key|access[_ -]?token)\s*[=:：]\s*\S{5,})/i;
+      /(?:\b(?:(?:sk|cr)[-_][a-z0-9_-]{10,}|cpa_[a-z0-9_-]{20,}|cpa-[a-z0-9]{24,})|bearer\s+\S{8,}|(?:密钥|密码|api[_ -]?key|access[_ -]?token)\s*[=:：]\s*\S{5,})/i;
     flag(intro);
     flag(mail);
     if (sensitive.test(text)) {

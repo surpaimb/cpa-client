@@ -24,7 +24,7 @@ EMAIL = re.compile(
     r"[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*@(?:" + LABEL + r"\.)+[a-z]{2,63}", re.IGNORECASE | re.ASCII
 )
 PRIVATE = re.compile(
-    r"\b(?:sk|cpa|cr)[-_][a-z0-9_-]{10,}|bearer\s+\S{8,}|-----BEGIN [A-Z ]*PRIVATE KEY"
+    r"\b(?:(?:sk|cr)[-_][a-z0-9_-]{10,}|cpa_[a-z0-9_-]{20,}|cpa-[a-z0-9]{24,})|bearer\s+\S{8,}|-----BEGIN [A-Z ]*PRIVATE KEY"
     r"|(?:密钥|密码|password|api[_ -]?key|access[_ -]?token)\s*[=:：]\s*\S{5,}",
     re.IGNORECASE,
 )
