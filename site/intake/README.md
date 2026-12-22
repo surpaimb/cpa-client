@@ -5,7 +5,7 @@
 ## 部署
 
 1. 使用 Python 3.11 或更新版本、SQLite、systemd 和 Nginx。创建独立无登录权限的系统用户和同名组 `cpa-intake`，将 `intake.py` 安装到 `/usr/local/lib/cpa-intake/`，源码由管理员持有。使用其他域名时同步替换服务中的 ORIGIN。
-2. 复制本目录的 service 和 socket 单元到 `/etc/systemd/system/`。按实际部署调整 socket 文件和 Nginx 挂载路径，SocketGroup 应为 Nginx 工作进程所在组。数据库目录由 systemd 在首次启动时创建，位于站点根目录以外，仅服务用户和管理员可读。
+2. 复制本目录的 service 和 socket 单元到 `/etc/systemd/system/`。按实际部署调整 socket 文件和 Nginx 挂载路径，SocketGroup 应为 Nginx 工作进程所在组，使用数字组号前需确认宿主机能解析该组。数据库目录由 systemd 在首次启动时创建，位于站点根目录以外，仅服务用户和管理员可读。
 3. 执行 `systemctl daemon-reload` 和 `systemctl enable --now cpa-intake.socket`，然后 `systemctl start cpa-intake.service`。服务仅通过 Unix 套接字接收代理转交的请求。
 4. 配置 [partners.inc](../nginx/partners.inc)，核对静态根目录、请求体限制、套接字和同源设置。先运行 `nginx -t` 再平滑重载。发布 [页面、脚本和样式](../partners/)。已上线站点更新前先备份页面和配置，回退时保留尚未处理的队列。
 5. 在仓库根执行 `python3 -B site/intake/test_intake.py` 和 `python3 -B site/test_pages.py`。线上用自己控制的回信地址验证一条申请，不向第三方发送测试邮件。
