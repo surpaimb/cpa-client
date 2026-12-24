@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { version as clientVersion } from "../package.json";
 import * as api from "./api";
 import type { Status, Summary } from "./types";
@@ -7,16 +7,15 @@ import "./styles.css";
 
 const defaultURL = "https://cpa.aishui.ren/v1";
 const gateways = [
-  { name: "CPA", url: defaultURL },
-  { name: "EtherGate", url: "https://ethergate.cn/v1" },
-  { name: "88API", url: "https://api.88api.net/v1" },
-  { name: "无限星河", url: "https://infistar.cc/v1" },
+  { name: "CPA", url: defaultURL, icon: cpaIcon },
+  { name: "EtherGate", url: "https://ethergate.cn/v1", icon: "/providers/ethergate.svg" },
+  { name: "88API", url: "https://api.88api.net/v1", icon: "/providers/88api.png" },
+  { name: "无限星河", url: "https://infistar.cc/v1", icon: "/providers/infistar.png" },
 ];
 const preset = (url: string) => gateways.find((g) => g.url === url);
 const gatewayName = (url: string) => preset(url)?.name ?? url.replace(/^https?:\/\//, "");
 const shapes = {
   gateway: "M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.1M7 16.5h.1",
-  stars: "M10 4q-1 7-8 8 7 1 8 8 1-7 8-8-7-1-8-8ZM19 2v6M16 5h6M19 17v4M17 19h4",
   cycle: "M3.8 10a8.3 8.3 0 0 1 14.5-3.4L21 9m0-6v6h-6m5.2 5a8.3 8.3 0 0 1-14.5 3.4L3 15m0 6v-6h6",
   latest: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12.4l3 3 6-6.5",
   upgrade: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16.5v-9m-4 4 4-4 4 4",
@@ -52,6 +51,106 @@ function Icon({ name }: { name: keyof typeof shapes }) {
     </svg>
   );
 }
+const custom = { name: "自定义地址…", url: "custom", icon: "" };
+const choices = [...gateways, custom];
+
+function GatewayLogo({ icon }: { icon: string }) {
+  return (
+    <span className="gateway-icon" aria-hidden="true">
+      {icon ? <img src={icon} alt="" /> : <Icon name="gateway" />}
+    </span>
+  );
+}
+
+function GatewayPicker({ base, disabled, choose }: {
+  base: string;
+  disabled: boolean;
+  choose: (url: string) => void;
+}) {
+  const current = preset(base) ?? custom;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    if (disabled) {
+      setOpen(false);
+      return;
+    }
+    items.current[choices.indexOf(current)]?.focus();
+    const outside = (e: Event) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open, current, disabled]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return (
+    <div className="gateway-pick" ref={root}>
+      <button type="button" className="gateway-trigger" ref={trigger}
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
+        aria-label="选择服务商" aria-describedby={id + "-value"}
+        value={current.url} title={"服务商 · " + base} disabled={disabled}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}>
+        <GatewayLogo icon={current.icon} />
+        <span className="gateway-value" id={id + "-value"}>
+          <b>{current === custom ? "自定义" : current.name}</b>
+          <small>{base}</small>
+        </span>
+        <Icon name="down" />
+      </button>
+      {open && !disabled && (
+        <div role="menu" id={id} className="gateway-menu" aria-label="服务商">
+          {choices.map((item, index) => (
+            <button type="button" key={item.url} role="menuitemradio"
+              aria-checked={item === current} value={item.url} tabIndex={-1}
+              ref={(el) => { items.current[index] = el; }}
+              onKeyDown={(e) => {
+                const count = choices.length;
+                let next = index;
+                switch (e.key) {
+                  case "ArrowDown": next = (index + 1) % count; break;
+                  case "ArrowUp": next = (index + count - 1) % count; break;
+                  case "Home": next = 0; break;
+                  case "End": next = count - 1; break;
+                  case "Escape": e.preventDefault(); close(); return;
+                  case "Tab": close(); return;
+                  default: return;
+                }
+                e.preventDefault();
+                items.current[next]?.focus();
+              }}
+              onClick={() => { close(); choose(item.url); }}>
+              <GatewayLogo icon={item.icon} />
+              <b>{item.name}</b>
+              {item !== custom && <small>{new URL(item.url).host}</small>}
+              {item === current && <Icon name="check" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const msg = (e: unknown) => (typeof e === "string" ? e : "无法完成操作，请重试");
 const time = (secs: number) =>
   new Date(secs * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -466,21 +565,7 @@ export default function App() {
   return (
     <main>
       <header>
-        <div className="mark" aria-hidden="true">
-          <svg
-            width="29"
-            height="29"
-            viewBox="0 0 32 32"
-            fill="none"
-            stroke="white"
-            strokeWidth="3.4"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          >
-            <path d="m25 9-9-5L5 10v12l11 6 9-5" />
-            <path d="m24 15-8-4-5 3v5l5 3 8-4" opacity=".65" />
-          </svg>
-        </div>
+        <img className="mark" src={cpaIcon} alt="" />
         <div>
           <strong>CPA</strong>
           <div className="version-line">
@@ -538,26 +623,15 @@ export default function App() {
         }}
       >
         <div className="gateway">
-          <div className="gateway-pick">
-            <span className="gateway-icon" data-provider={provider} aria-hidden="true">
-              {provider === "CPA" ? <img src={cpaIcon} alt="" width={32} height={32} />
-                : provider === "EtherGate" ? "EG" : provider === "88API" ? "88" : <Icon name={provider === "无限星河" ? "stars" : "gateway"} />}
-            </span>
-            <div><b>{provider}</b><small title={base}>{base}</small></div>
-            <Icon name="down" />
-            <select aria-label="选择服务商" title={"服务商 · " + base} disabled={!loaded || busy}
-              value={preset(base)?.url ?? "custom"}
-              onChange={(e) => {
-                if (e.target.value === "custom") {
-                  setDraft(preset(base) ? "" : base);
-                  setInvalid("");
-                  setPanel("settings");
-                } else chooseGateway(e.target.value);
-              }}>
-              {gateways.map((g) => <option key={g.url} value={g.url}>{g.name} · {new URL(g.url).host}</option>)}
-              <option value="custom">自定义地址…</option>
-            </select>
-          </div>
+          <GatewayPicker base={base} disabled={!loaded || busy || !!panel}
+            choose={(url) => {
+              if (url === "custom") {
+                setDraft(preset(base) ? "" : base);
+                setInvalid("");
+                setPanel("settings");
+              } else chooseGateway(url);
+            }}
+          />
           {settingsButton}
         </div>
         {folded ? (

@@ -13,7 +13,7 @@ done
 mkdir -p "$B" "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/Info.plist "$app/Contents/"
 cp macos/vendor/tomlplusplus-LICENSE "$app/Contents/Resources/"
-cp -R public/tools "$app/Contents/Resources/"
+cp -R public/tools public/providers "$app/Contents/Resources/"
 cp src-tauri/src/opencode.js "$app/Contents/Resources/"
 cp third_party/cc-switch/LICENSE "$app/Contents/Resources/CC-Switch-LICENSE"
 icons="$B/CPA.iconset"

@@ -310,3 +310,15 @@ The separate 0.2 NSIS test package collects notices against Cargo.lock and the i
 This repository separates the Codex client from the [CPA Cloud employee configuration workspace](https://github.com/surpaimb/cpa-cloud/tree/49bace4/desktop/employee-config-switcher). The earlier sections document the original workspace history. Windows uses the Tauri application, the React UI and the Rust core. The versioned Windows notices come directly from the v0.2.2 NSIS installer. The packaging script can now reuse those texts when the pinned inputs match.
 
 The macOS port implements the client in SwiftUI, AppKit, Security, CryptoKit and C++, with its own build and test scripts. It reuses the client icon. The [toml++ v3.4.0 release](https://github.com/marzer/tomlplusplus/releases/tag/v3.4.0) supplied the unmodified single-header parser and [MIT license](macos/vendor/tomlplusplus-LICENSE).
+
+
+## Desktop provider marks
+
+The Windows and macOS pickers use local copies of the CPA app icon
+(`src-tauri/icons/icon.png`) and these original provider assets in `public/providers/`.
+
+- [EtherGate — 方括号之门](https://ethergate.cn/console/brand/e2-brackets.svg) (`ethergate.svg`). Use the official bracket mark from the site header.
+- [88API](https://88api.ai/assets/logo.png) (`88api.png`).
+- [无限星河](https://infistar.cc/app-icon.png) (`infistar.png`).
+
+The marks identify their respective services and belong to their owners. The picker loads them offline.

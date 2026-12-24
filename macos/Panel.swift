@@ -33,42 +33,7 @@ struct Panel: View {
   }
   private var selector: some View {
     HStack(spacing: 8) {
-      Menu {
-        ForEach(Gateway.presets, id: \.url) { item in
-          Button {
-            try? c.changeAddress(item.url)
-          } label: {
-            Label(item.name + "  ·  " + (URL(string: item.url)?.host ?? ""),
-              systemImage: c.address == item.url ? "checkmark" : "network")
-          }
-        }
-        Divider()
-        Button("自定义…") { c.settings = true }
-      } label: {
-        HStack(spacing: 10) {
-          Group {
-            if c.provider == "CPA" {
-              Image(nsImage: NSApplication.shared.applicationIconImage).resizable()
-            } else if c.provider == "EtherGate" {
-              Text("EG").bold().foregroundColor(.blue)
-            } else if c.provider == "88API" {
-              Text("88").bold().foregroundColor(.orange)
-            } else {
-              Image(systemName: c.provider == "无限星河" ? "sparkles" : "network")
-                .foregroundColor(c.provider == "无限星河" ? .blue : teal)
-            }
-          }.frame(width: 32, height: 32).accessibilityHidden(true)
-          VStack(alignment: .leading, spacing: 1) {
-            Text(c.provider).font(.headline)
-            Text(c.address).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-              .truncationMode(.middle)
-          }
-          Spacer()
-          Image(systemName: "chevron.down").foregroundColor(teal)
-        }.padding(.horizontal, 12).frame(height: 52).contentShape(Rectangle())
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-        .accessibilityLabel("选择服务商，当前为 " + c.provider).help(c.address)
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.secondary.opacity(0.3)))
+      GatewayPicker(c: c, tint: teal)
       Button { c.settings = true } label: {
         Image(systemName: "slider.horizontal.3").frame(width: 36, height: 36)
           .contentShape(Rectangle())

@@ -15,6 +15,9 @@ trap - EXIT
 codesign --verify --strict --deep --all-architectures "$installed"
 version=$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")
 test "$version" = "$CPA_VERSION"
+for logo in ethergate.svg 88api.png infistar.png; do
+  cmp "public/providers/$logo" "$installed/Contents/Resources/providers/$logo"
+done
 # Resolve this exact staged copy, never an already running user installation.
 cat > "$scratch/check.swift" <<'SWIFT'
 import AppKit

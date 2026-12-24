@@ -66,6 +66,8 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 | [88API](https://88api.ai/keys) | `https://api.88api.net/v1` |
 | [无限星河](https://infistar.cc/keys) · [图文配置](https://cpa.aishui.ren/guides/infistar/) · [官方注册](https://infistar.cc/register) | `https://infistar.cc/v1` |
 
+在 Windows 和 macOS 的服务商菜单中，通过图标、名称和域名核对目标，当前选择旁会显示对勾。收起菜单后可查看完整 API 地址。选择服务商不会立即改写工具配置。
+
 预设只提供地址，不附带 Key 或额度。可用工具和模型取决于服务商支持的协议、账号权限和本机版本。也可以选择「自定义」填写其他兼容网关的地址。添加预设不改变已有配置。切换地址会清空尚未保存的 Key 和本次勾选，仅允许复用同一地址的凭据。每个工具按自己已保存的地址和 Key 同步模型。
 
 **只把 Claude Code 切到 88API，保留 Codex 使用 CPA**。选择 88API，填写该站点的 Key，只勾选 Claude Code，点「一键配置」并核对地址和工具名称。完成后重启 Claude Code。Codex 继续使用原配置。要撤销切换，点击 Claude Code 右侧的恢复图标，核对目标为 CPA 后确认。

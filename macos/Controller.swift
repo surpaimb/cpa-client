@@ -11,11 +11,11 @@ enum Tool: String, CaseIterable, Identifiable {
   var id: String { rawValue }
 }
 enum Gateway {
-  static let presets = [
-    (name: "CPA", url: baseURL),
-    (name: "EtherGate", url: "https://ethergate.cn/v1"),
-    (name: "88API", url: "https://api.88api.net/v1"),
-    (name: "无限星河", url: "https://infistar.cc/v1"),
+  static let presets: [(name: String, url: String, icon: String?)] = [
+    (name: "CPA", url: baseURL, icon: nil),
+    (name: "EtherGate", url: "https://ethergate.cn/v1", icon: "ethergate.svg"),
+    (name: "88API", url: "https://api.88api.net/v1", icon: "88api.png"),
+    (name: "无限星河", url: "https://infistar.cc/v1", icon: "infistar.png"),
   ]
   static func name(_ url: String) -> String {
     presets.first { $0.url == url }?.name ?? "自定义"

@@ -20,6 +20,7 @@ on:
       - 'src/**'
       - 'src-tauri/**'
       - 'public/tools/**'
+      - 'public/providers/**'
       - 'crates/employee-config-core/src/**'
   workflow_dispatch:
     inputs:

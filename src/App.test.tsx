@@ -401,14 +401,64 @@ const existing = (url: string) => ({
   detected: true, configured: true, summary: { ...catalog, api_url: url }, warning: null,
 });
 
-test("presets keep CPA first and EtherGate second on a fresh installation", async () => {
+async function selectGateway(u: ReturnType<typeof userEvent.setup>, url: string) {
+  await u.click(screen.getByLabelText("选择服务商"));
+  const option = screen.getAllByRole("menuitemradio").find((item) => item.getAttribute("value") === url);
+  expect(option).toBeDefined();
+  await u.click(option!);
+}
+
+test("presets keep CPA first and EtherGate second and render the same logo in both states", async () => {
+  const u = userEvent.setup();
   render(<App />);
   await screen.findByText("已检测到");
-  const picker = screen.getByRole("combobox", { name: "选择服务商" });
+  const picker = screen.getByRole("button", { name: "选择服务商" });
   expect(picker).toHaveValue(catalog.api_url);
-  expect(Array.from((picker as HTMLSelectElement).options, (o) => o.value))
+  await u.click(picker);
+  const entries = screen.getAllByRole("menuitemradio");
+  expect(entries.map((o) => o.getAttribute("value")))
     .toEqual([catalog.api_url, etherGate, api88, infistar, "custom"]);
+  const icons = entries.slice(0, 4).map((o) => o.querySelector("img")?.getAttribute("src"));
+  expect(icons).toEqual([expect.stringContaining("icon.png"), "/providers/ethergate.svg",
+    "/providers/88api.png", "/providers/infistar.png"]);
+  expect(entries[0]).toHaveAttribute("aria-checked", "true");
+  expect(entries[0]).toHaveFocus();
+  await u.keyboard("{Escape}");
+  for (const [i, url] of [etherGate, api88, infistar, catalog.api_url].entries()) {
+    await selectGateway(u, url);
+    expect(picker).toHaveTextContent(url);
+    expect(picker.querySelector("img")).toHaveAttribute("src", icons[(i + 1) % 4]);
+    await u.click(picker);
+    const current = screen.getByRole("menuitemradio", { checked: true });
+    expect(current).toHaveTextContent(new URL(url).host);
+    expect(current).toHaveFocus();
+    await u.keyboard("{Escape}");
+    expect(picker).toHaveFocus();
+  }
   expect(api.apply).not.toHaveBeenCalled();
+});
+
+test("gateway keyboard selection, cancel, click away and custom settings do not submit the form", async () => {
+  const u = userEvent.setup();
+  render(<App />);
+  await screen.findByText("已检测到");
+  const picker = screen.getByLabelText("选择服务商");
+  picker.focus();
+  await u.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(picker).toHaveTextContent("EtherGate");
+  expect(picker).toHaveValue(etherGate);
+  await u.keyboard("{Enter}{ArrowDown}{Escape}");
+  expect(picker).toHaveValue(etherGate);
+  expect(screen.queryByRole("menu")).toBeNull();
+  await u.click(picker);
+  await u.click(screen.getByLabelText("API Key"));
+  expect(screen.queryByRole("menu")).toBeNull();
+  await u.click(picker);
+  await u.keyboard("{End}{Enter}");
+  expect(screen.getByLabelText("API URL")).toBeVisible();
+  expect(picker).toHaveValue(etherGate);
+  expect(api.apply).not.toHaveBeenCalled();
+  expect(api.verify).not.toHaveBeenCalled();
 });
 
 test.each([[etherGate, "EtherGate"], [api88, "88API"], [infistar, "无限星河"]])("configures only Claude at %s", async (url, label) => {
@@ -421,7 +471,7 @@ test.each([[etherGate, "EtherGate"], [api88, "88API"], [infistar, "无限星河"
   const select = await screen.findByLabelText("选择服务商");
   await screen.findByText("已保存");
   expect(select).toHaveValue(catalog.api_url);
-  await u.selectOptions(select, url);
+  await selectGateway(u, url);
   expect(screen.getAllByRole("checkbox").every((c) => !(c as HTMLInputElement).checked)).toBe(true);
   await u.type(screen.getByLabelText("API Key"), "fixture");
   await u.click(screen.getByRole("checkbox", { name: "Claude Code" }));
@@ -459,9 +509,9 @@ test("mixed startup restores CPA as the default and scopes saved credentials", a
   await screen.findByText("已保存");
   const select = screen.getByLabelText("选择服务商");
   expect(select).toHaveValue(catalog.api_url);
-  await u.selectOptions(select, infistar);
+  await selectGateway(u, infistar);
   await u.type(screen.getByLabelText("API Key"), "discard");
-  await u.selectOptions(select, api88);
+  await selectGateway(u, api88);
   expect(screen.queryByLabelText("API Key")).toBeNull();
   await u.click(screen.getByRole("checkbox", { name: "Claude Code" }));
   await u.click(screen.getByText("一键配置"));
@@ -471,9 +521,9 @@ test("mixed startup restores CPA as the default and scopes saved credentials", a
   expect(api.claudeSync).not.toHaveBeenCalled();
   expect(api.claudeVerify).not.toHaveBeenCalled();
   expect(api.apply).not.toHaveBeenCalled();
-  await u.selectOptions(select, catalog.api_url);
+  await selectGateway(u, catalog.api_url);
   expect(screen.queryByLabelText("API Key")).toBeNull();
-  await u.selectOptions(select, infistar);
+  await selectGateway(u, infistar);
   expect(screen.getByLabelText("API Key")).toHaveValue("");
 });
 
@@ -485,7 +535,7 @@ test("switching while verifying ignores stale results and clears the draft", asy
   await screen.findByText("已检测到");
   await u.type(screen.getByLabelText("API Key"), "example");
   await waitFor(() => expect(api.verify).toHaveBeenCalledOnce());
-  await u.selectOptions(screen.getByLabelText("选择服务商"), api88);
+  await selectGateway(u, api88);
   await act(async () => finish(catalog));
   expect(screen.getByLabelText("API Key")).toHaveValue("");
   expect(screen.getByLabelText("Codex")).not.toBeChecked();
