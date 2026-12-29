@@ -2,12 +2,15 @@ import Darwin
 import Foundation
 
 enum Extra: String, CaseIterable {
-  case opencode, openclaw, pi
+  case opencode, openclaw, pi, hermes
   var detected: Bool {
     let search = [
       fm.homeDirectoryForCurrentUser.path + "/.local/bin", "/opt/homebrew/bin",
       "/usr/local/bin", ProcessInfo.processInfo.environment["PATH"] ?? "",
     ]
+    if self == .hermes, let home = try? self.home(),
+      fm.isExecutableFile(atPath: home.appendingPathComponent("hermes-agent/venv/bin/hermes").path)
+    { return true }
     return Engine.hasCLI(in: search.joined(separator: ":"), name: rawValue)
   }
   func home() throws -> URL {
@@ -15,6 +18,10 @@ enum Extra: String, CaseIterable {
     let key: String
     let folder: String
     switch self {
+    case .hermes:
+      key = "HERMES_HOME"
+      folder = ".hermes"
+      if !(env["HERMES_DATA_DIR_SUFFIX"] ?? "").isEmpty { throw unsupportedHermes }
     case .opencode:
       key = "XDG_CONFIG_HOME"
       folder = ".config"
@@ -34,6 +41,7 @@ enum Extra: String, CaseIterable {
   }
 }
 
+private let unsupportedHermes = Failure("请检查 Hermes 的配置目录、当前档案和 YAML 格式，已保留原设置。")
 private let provider = "aishui-cpa"
 private let incompatibleFile = Failure("配置格式不兼容，已保留原文件。请检查 JSON 和配置目录。")
 private struct ToolFiles: Codable, Equatable {
@@ -100,10 +108,16 @@ struct ToolStore {
         "models/providers/" + provider, "secrets/providers/" + provider, "agents/defaults/model",
       ]
     case .pi: return ["providers/" + provider]
+    case .hermes: return [] // YAML is verified against its complete installed snapshot.
     }
   }
   private func readFiles() throws -> ToolFiles {
     let env = ProcessInfo.processInfo.environment
+    if tool == .hermes {
+      if let active = try contents(store.home.appendingPathComponent("active_profile")),
+        !["", "default"].contains(String(decoding: active, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+      { throw unsupportedHermes }
+    }
     if tool == .opencode
       && (fm.fileExists(atPath: store.home.appendingPathComponent("opencode.jsonc").path)
         || env["OPENCODE_CONFIG"] != nil || env["OPENCODE_CONFIG_DIR"] != nil)
@@ -121,6 +135,10 @@ struct ToolStore {
     try Vault.open(ToolProfile.self, data, tag: tag)
   }
   private func check(_ now: ToolFiles, _ prior: ToolProfile?) throws {
+    if tool == .hermes {
+      if let prior, now != prior.installed { throw conflict }
+      return
+    }
     let doc = try decodeJSON(now.config)
     if tool == .opencode && doc["providers"] != nil { throw incompatibleFile }
     if tool == .openclaw, let allow = try get(doc, "agents/defaults/models"),
@@ -196,6 +214,7 @@ struct ToolStore {
     throw Failure("当前地址没有可复用的 Key，请重新输入。")
   }
   func provide(_ tag: String) throws {
+    guard tool != .hermes else { throw invalidState }
     var st = stat()
     guard fstat(STDOUT_FILENO, &st) == 0, [S_IFIFO, S_IFSOCK].contains(st.st_mode & S_IFMT) else {
       throw invalidState
@@ -246,6 +265,7 @@ struct ToolStore {
     var doc = try decodeJSON(before.config)
     var companion: Data?
     switch tool {
+    case .hermes: throw invalidState
     case .opencode:
       let models = Dictionary(uniqueKeysWithValues: info.visible.map { ($0, ["name": $0]) })
       try set(
@@ -318,7 +338,9 @@ struct ToolStore {
     let prior = try old.map(decode)
     let before = try readFiles()
     try check(before, prior)
-    let installed = try project(before, info, exe: exe)
+    let installed = try tool == .hermes
+      ? hermesFiles(prior?.original ?? before, info, key)
+      : project(before, info, exe: exe)
     let pr = ToolProfile(
       key: key, info: info, original: prior?.original ?? before, installed: installed)
     try privateDir(store.home)
@@ -333,6 +355,10 @@ struct ToolStore {
       let prior = try decode(old)
       let files = try readFiles()
       try check(files, prior)
+      if tool == .hermes {
+        try commit(files, prior.original, old: old, new: nil)
+        return
+      }
       func undo(_ now: Data?, _ raw: Data?, _ paths: [String]) throws -> Data? {
         var doc = try decodeJSON(now)
         let original = try decodeJSON(raw)
@@ -353,4 +379,30 @@ struct ToolStore {
       try commit(files, ToolFiles(config: config, companion: companion), old: old, new: nil)
     }
   }
+}
+
+// Regenerate from the original snapshot after verifying the installed files.
+// The agent reads its own .env. Never put the credential in YAML or argv.
+private func hermesFiles(_ original: ToolFiles, _ info: Summary, _ key: String) throws -> ToolFiles {
+  let variable = "AISHUI_CPA_HERMES_API_KEY"
+  guard let base = info.apiURL, !key.isEmpty,
+    key.utf8.allSatisfy({ (33...126).contains($0) && ![34, 36, 39, 92, 96].contains($0) }),
+    let yaml = String(data: original.config ?? Data(), encoding: .utf8), !yaml.utf8.contains(0),
+    var env = String(data: original.companion ?? Data(), encoding: .utf8), !env.utf8.contains(0)
+  else { throw unsupportedHermes }
+  guard ProcessInfo.processInfo.environment[variable] == nil, !env.contains(variable),
+    !yaml.contains(variable) else { throw conflict }
+  let entry: Object = [
+    "name": "CPA", "api": base, "key_env": variable, "transport": "chat_completions",
+    "default_model": info.model, "discover_models": false, "models": info.visible,
+  ]
+  let doc = try JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys, .withoutEscapingSlashes])
+  let model = try JSONEncoder().encode(info.model)
+  guard let result = cpa_hermes_edit(yaml, String(decoding: model, as: UTF8.self),
+                                      String(decoding: doc, as: UTF8.self)) else { throw unsupportedHermes }
+  defer { cpa_hermes_free(result) }
+  let nl = env.contains("\r\n") ? "\r\n" : "\n"
+  if !env.isEmpty && env.utf8.last != 10 { env += nl }
+  env += variable + "='" + key + "'" + nl
+  return ToolFiles(config: Data(bytes: result, count: strlen(result)), companion: Data(env.utf8))
 }

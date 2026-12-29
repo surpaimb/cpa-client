@@ -2,11 +2,11 @@
 
 **一个 Key，配置你的 AI 编程工具。** 先核对网关地址，再填入该站点的客户端 Key，勾选工具并点击「一键配置」。可自动匹配模型、同步列表、单独恢复原配置。
 
-Windows 和 macOS 支持 Codex 桌面端、Codex CLI 和 Claude Code。OpenCode、OpenClaw 和 Pi 为预览功能。
+Windows 和 macOS 支持 Codex 桌面端、Codex CLI、Claude Code 和 Hermes Agent。OpenCode、OpenClaw 和 Pi 为预览功能。
 
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
 
-[下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md) · [合作生态](https://cpa.aishui.ren/partners/) · [申请合作](https://cpa.aishui.ren/partners/#apply)
+[下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [接入 Hermes](#接入-hermes-agent) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md) · [合作生态](https://cpa.aishui.ren/partners/) · [申请合作](https://cpa.aishui.ren/partners/#apply)
 
 ## 下载
 
@@ -93,6 +93,18 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 
 Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claude`。CPA 通过 `apiKeyHelper` 提供凭据，保留原有权限等无关设置。检测到已有认证助手、网关、认证变量或接管字段被外部修改时会暂停写入。使用自定义目录时，两个应用需使用同一个 `CLAUDE_CONFIG_DIR`。请检查终端及项目中是否存在覆盖用户设置的环境变量。
 
+## 接入 Hermes Agent
+
+1. 安装本机 Hermes Agent。点击 CPA「选择工具」右侧的刷新图标，找到 **Hermes Agent**。首次检测到时默认不勾选，未识别时可展开「更多工具」。
+2. 保持当前服务商和已保存的 Key，只勾选 Hermes Agent，点击「一键配置」。核对服务商地址和授权范围，确认后新建 Hermes 会话。第一次使用 CPA 需要先填写该服务商的 Key。
+3. CPA 从当前网关同步聊天模型。要撤销接入，点击 Hermes Agent 行右侧的恢复按钮，核对范围后确认。切换过服务商时先回到上一家。其他工具保持原样。
+
+**凭据和备份**　Hermes 需要从本机的 `.env` 明文读取 Key。CPA 使用单独的 `AISHUI_CPA_HERMES_API_KEY` 变量，`config.yaml` 只引用变量名。不要分享、上传或提交该目录。CPA 自身的备份使用系统账户保护。若这两个文件被外部改动，自动同步和恢复会暂停，防止覆盖用户修改。
+
+macOS 默认目录为 `~/.hermes`，Windows 原生版为 `%LOCALAPPDATA%\hermes`。使用自定义目录时，两个应用应使用相同的绝对路径 `HERMES_HOME`。本版不管理 WSL、远程主机、多档案切换或带目录后缀的环境。已有同名服务商、同名凭据变量，或 YAML 使用锚点、别名、重复字段等复杂结构时，CPA 会保留原件并提示检查。
+
+[双端实测范围与复测步骤](docs/hermes.md)
+
 ## 预览版新增 OpenCode、OpenClaw 和 Pi
 
 如果已经接入 Codex 或 Claude Code，保持原地址和折叠的 Key，勾选新工具并点击「一键配置」。即使原来的工具处于勾选状态，本次也只会添加新工具。未检测到的工具可在「更多工具」中选择。CPA 不代装这些工具。
@@ -113,7 +125,7 @@ Claude Code 使用 `CLAUDE_CONFIG_DIR/settings.json`，默认目录为 `~/.claud
 | --- | --- |
 | Codex | 使用 Responses、`GET /v1/models` 和带 `client_version` 的 Codex 模型目录。 |
 | Claude Code | 从 `GET /v1/models` 选出候选，依次尝试最多四个，优先 Sonnet 及其他 Claude 模型。用固定短文本调用 `POST /v1/messages/count_tokens`，将首个通过检查的模型设为默认及三个模型别名。实际对话需要 `POST /v1/messages`。 |
-| OpenCode、OpenClaw、Pi | 从 `GET /v1/models` 同步模型，过滤常见的非聊天模型，优先使用 `gpt-6.3-astra`。对话要求网关支持 `POST /v1/chat/completions` 和流式输出。列表中的每个模型是否可用取决于上游的协议支持。 |
+| Hermes Agent、OpenCode、OpenClaw、Pi | 从 `GET /v1/models` 同步模型，过滤常见的非聊天模型，优先使用 `gpt-6.3-astra`。对话要求网关支持 `POST /v1/chat/completions` 和流式输出。列表中的每个模型是否可用取决于上游的协议支持。 |
 
 Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉末尾的 `/v1`，保留自定义路径前缀。计数检查不生成模型回复，无法保证上游实际对话一定成功。配置失败时可单独重试该工具。
 
@@ -140,7 +152,7 @@ Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉
 | 退出 CPA | 暂停自动同步，已接入的工具保留当前配置。重新打开 CPA 时会补同步。 |
 | 点击「恢复原配置」并确认 | v0.2.9 起优先恢复所选工具的上一家服务商。恢复到接入前时，清除该工具对应的 CPA 凭据和模型目录。完成后重启相应工具。 |
 
-**移动或卸载 CPA 前请先恢复所有工具的原配置。** 已接入的工具会按安装路径调用 CPA 获取凭据。请避免同时用其他配置器修改同一供应商，遇到冲突时 CPA 会暂停写入。
+**移动或卸载 CPA 前请先恢复所有工具的原配置。** 部分工具会按安装路径调用 CPA 获取凭据。Hermes 使用本机 .env，卸载前请先执行恢复。请避免同时用其他配置器修改同一供应商，遇到冲突时 CPA 会暂停写入。
 
 客户端在 `CODEX_HOME`（默认 `~/.codex`）中更新 `config.toml`，不会把 CPA Key 写进该文件，也不会替换用户的 `auth.json`。Windows 使用当前用户的 DPAPI 保护凭据，macOS 使用登录钥匙串保护加密密钥。恢复本地配置不会撤销服务端的 Key。
 
@@ -150,6 +162,6 @@ Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉
 - [macOS 构建与测试](README-macOS.md) · SwiftUI、AppKit 和 C++，入口在 `macos/`。
 - [下载页源码与本地预览](site/) · 静态页面位于 `site/downloads/`，无需构建。
 - [发布新版与自动同步](site/sync/) · 推送 `vX.Y.Z` 标签后，[GitHub Actions](https://github.com/surpaimb/cpa-client/actions/workflows/release.yml) 自动构建两端安装包、发布 Release 并验证官网同步结果。
-- [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [CC Switch](third_party/cc-switch/LICENSE) · [配置适配和图标来源](third_party/cc-switch/ADAPTATIONS.md)
+- [源码来源和第三方声明](PROVENANCE.md) · [Windows 依赖声明](scripts/windows/THIRD-PARTY.txt) · [toml++](macos/vendor/tomlplusplus-LICENSE) · [libyaml](third_party/libyaml/License) · [CC Switch](third_party/cc-switch/LICENSE) · [配置适配和图标来源](third_party/cc-switch/ADAPTATIONS.md)
 
 本项目从 [CPA Cloud](https://github.com/surpaimb/cpa-cloud) 的员工配置工具独立发布。客户端可以连接兼容的 CLIProxyAPI 网关。用户无需另行部署 CPA Cloud。

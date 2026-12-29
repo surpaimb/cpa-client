@@ -344,6 +344,17 @@ test("one tool can succeed while another rejects the protocol", async () => {
   expect(api.apply).toHaveBeenCalledOnce();
 });
 
+test("Hermes must be explicitly selected on first detection", async () => {
+  vi.mocked(api.toolStatus).mockImplementation(async (tool) => ({
+    configured: false, detected: tool === "hermes", summary: null, warning: null,
+  }));
+  render(<App />);
+  const box = await screen.findByRole("checkbox", { name: "Hermes Agent" });
+  expect(box).not.toBeChecked();
+  expect(document.querySelector('img[src="/tools/hermes.png"]')).toBeTruthy();
+  expect(api.toolApply).not.toHaveBeenCalled();
+});
+
 test("adds detected tools using the saved connection and leaves both originals alone", async () => {
   const u = userEvent.setup();
   const saved = { configured: true, detected: true, summary: catalog, warning: null };
@@ -352,16 +363,19 @@ test("adds detected tools using the saved connection and leaves both originals a
   vi.mocked(api.toolStatus).mockResolvedValue({ ...saved, configured: false, summary: null });
   render(<App />);
   await screen.findByText("已保存");
-  for (const name of ["OpenCode", "OpenClaw", "Pi"]) {
+  for (const name of ["OpenCode", "OpenClaw", "Pi", "Hermes Agent"]) {
     const checkbox = screen.getByRole("checkbox", { name });
     expect(checkbox).not.toBeChecked();
     await u.click(checkbox);
   }
-  await screen.findByText(/仅新增 3/);
+  await screen.findByText(/仅新增 4/);
   expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
   await u.click(screen.getByText("一键配置"));
-  await waitFor(() => expect(api.toolApply).toHaveBeenCalledTimes(3));
-  for (const t of ["opencode", "openclaw", "pi"])
+  await screen.findByText(/Hermes Agent 会从本机/);
+  expect(api.toolApply).not.toHaveBeenCalled();
+  await u.click(screen.getByText("确认配置"));
+  await waitFor(() => expect(api.toolApply).toHaveBeenCalledTimes(4));
+  for (const t of ["opencode", "openclaw", "pi", "hermes"])
     expect(api.toolApply).toHaveBeenCalledWith(t, null, catalog.api_url);
   for (const fn of [api.apply, api.claudeApply, api.sync, api.claudeSync]) expect(fn).not.toHaveBeenCalled();
 });

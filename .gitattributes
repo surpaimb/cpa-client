@@ -9,3 +9,5 @@ crates/employee-config-core/tests/fixtures/** -text
 /third_party/cc-switch/LICENSE -text
 /scripts/windows/THIRD-PARTY.txt -text
 /script/*.sh text eol=lf
+
+/third_party/libyaml/** -text

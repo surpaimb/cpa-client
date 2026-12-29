@@ -1,6 +1,6 @@
 [package]
 name = "cpa-cloud-employee-config"
-version = "0.2.11"
+version = "0.2.12"
 description = "Native employee configuration client for CPA Cloud"
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ name = "cpa_cloud_employee_config"
 crate-type = ["rlib"]
 
 [build-dependencies]
+cc = "1"
 tauri-build.workspace = true
 
 [dependencies]

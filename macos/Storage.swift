@@ -168,10 +168,11 @@ struct Store {
   func file(_ slot: Slot) -> URL {
     switch slot {
     case .config:
-      let names = ["claude":"settings.json", "opencode":"opencode.json", "openclaw":"openclaw.json", "pi":"models.json"]
+      let names = ["claude":"settings.json", "opencode":"opencode.json", "openclaw":"openclaw.json", "pi":"models.json", "hermes":"config.yaml"]
       let key = String(id.prefix(while: { $0 != "-" }))
       return home.appendingPathComponent(names[key] ?? "config.toml")
     case .companion:
+      if id.hasPrefix("hermes-") { return home.appendingPathComponent(".env") }
       return home.appendingPathComponent(id.hasPrefix("opencode-") ? "plugins/aishui-cpa.js" : "settings.json")
     case .models: return folder.appendingPathComponent("models.json")
     case .gateways: return folder.appendingPathComponent("gateways.aes")

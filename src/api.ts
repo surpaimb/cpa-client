@@ -20,7 +20,7 @@ export const claudeApply = (key: string | null, apiUrl: string) =>
   invoke<Summary>("claude_apply", { key, apiUrl });
 export const claudeSync = () => invoke<Summary>("claude_sync");
 export const claudeRestore = () => invoke<void>("claude_restore");
-export type Extra = "opencode" | "openclaw" | "pi";
+export type Extra = "opencode" | "openclaw" | "pi" | "hermes";
 export const toolStatus = (tool: Extra) => invoke<Status>("tool_status", { tool });
 export const toolVerify = (key: string, apiUrl: string) => invoke<Summary>("tool_verify", { key, apiUrl });
 export const toolApply = (tool: Extra, key: string | null, apiUrl: string) =>

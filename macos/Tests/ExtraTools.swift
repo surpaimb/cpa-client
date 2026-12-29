@@ -22,7 +22,7 @@ import Foundation
       let path = ProcessInfo.processInfo.environment["CPA_TEST_ROOT"]
     else { throw unsafePath }
     let root = URL(fileURLWithPath: path).deletingLastPathComponent()
-    for name in ["codex.png", "claude.png", "opencode.svg", "openclaw.svg", "pi.svg"] {
+    for name in ["codex.png", "claude.png", "opencode.svg", "openclaw.svg", "pi.svg", "hermes.png"] {
       guard let image = NSImage(contentsOfFile: "build/CPA.app/Contents/Resources/tools/" + name),
         image.isValid
       else { throw Failure("Missing icon " + name) }
@@ -38,8 +38,11 @@ import Foundation
         var info = Summary(claude: preferred, total: 2, base: baseURL)
         info.visible.append("other")
         try privateDir(store.home)
-        let before = existing ? Data("{\"other\":true}\n".utf8) : nil
-        let prefs =
+        let sample = tool == .hermes
+          ? "# 已有配置🌿\r\nmodel:\r\n  default: old\r\n  context_length: 2048\r\nproviders:\r\n  other: {api: local}\r\n"
+          : "{\"other\":true}\n"
+        let before = existing ? Data(sample.utf8) : nil
+        let prefs = existing && tool == .hermes ? Data("# 保留\nFOO=test".utf8) :
           existing && tool == .pi
           ? Data("{\"theme\":\"light\",\"defaultModel\":\"custom\"}".utf8) : nil
         if let before { try before.write(to: config) }
@@ -47,7 +50,14 @@ import Foundation
         _ = try store.locked { try t.apply(info, key: fixture, exe: exe) }
         let first = try Data(contentsOf: config)
         try check(!String(decoding: first, as: UTF8.self).contains(fixture), "credential in config")
-        if tool != .openclaw {
+        if tool == .hermes {
+          try check(String(decoding: try Data(contentsOf: companion), as: UTF8.self).contains(fixture), "key binding")
+          let yaml = String(decoding: first, as: UTF8.self)
+          try check(yaml.contains("custom:aishui-cpa") && yaml.contains("key_env"), "Hermes provider")
+          if existing {
+            try check(yaml.contains("context_length: 2048") && yaml.contains("other: {api: local}") && yaml.hasPrefix("# 已有配置"), "preserve unrelated YAML")
+          }
+        } else if tool != .openclaw {
           try check(
             !String(decoding: try Data(contentsOf: companion), as: UTF8.self).contains(fixture),
             "credential in companion")
@@ -83,7 +93,7 @@ import Foundation
           }
           return data == Data(fixture.utf8)
         }
-        try check(try helper(tag), "credential helper")
+        try check(try helper(tag) == (tool != .hermes), "credential helper")
         try check(!(try helper("wrong")), "wrong audience")
         let originalProfile = try Data(contentsOf: store.file(.profile))
         let originalCompanion = try contents(companion)
@@ -97,7 +107,7 @@ import Foundation
         try check(try Data(contentsOf: store.file(.profile)) == originalProfile, "restore profile")
         try check(try Data(contentsOf: config) == first, "restore previous config")
         try check(try contents(companion) == originalCompanion, "restore companion")
-        try check(try helper(tag), "previous helper after restore")
+        try check(try helper(tag) == (tool != .hermes), "previous helper after restore")
         info.visible = ["other"]
         info.model = "other"
         _ = try store.locked { try t.apply(info, key: fixture, exe: exe) }

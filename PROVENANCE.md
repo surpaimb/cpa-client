@@ -322,3 +322,9 @@ The Windows and macOS pickers use local copies of the CPA app icon
 - [无限星河](https://infistar.cc/app-icon.png) (`infistar.png`).
 
 The marks identify their respective services and belong to their owners. The picker loads them offline.
+
+### Hermes Agent desktop integration (0.2.12)
+
+- The desktop projection in `native/hermes.cpp` and the two platform stores are distinct from the synthetic Rust core experiment. The desktop apps use a named provider with `key_env` and preserve the original YAML and environment files in the encrypted transaction. See [test scope](docs/hermes.md).
+- The official icon in `public/tools/hermes.png` is the original [NousResearch desktop app icon](https://github.com/NousResearch/hermes-agent/blob/main/apps/desktop/assets/icon.png), Git blob `16437b7940a7a2875d86f2789aa038004f86601a`. Used only to identify the tool.
+- The parser subset of [libyaml 0.2.5](https://pyyaml.org/download/libyaml/yaml-0.2.5.tar.gz) is included verbatim in `third_party/libyaml` with its [MIT notice](third_party/libyaml/License). Upstream archive SHA-256 `c642ae9b75fee120b2d96c712538bd2cf283228d2337df2cf2988e3c02678ef4`. Only the reader, scanner, parser, API and headers are built.

@@ -154,9 +154,9 @@ function GatewayPicker({ base, disabled, choose }: {
 const msg = (e: unknown) => (typeof e === "string" ? e : "无法完成操作，请重试");
 const time = (secs: number) =>
   new Date(secs * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const tools = ["codex", "claude", "opencode", "openclaw", "pi"] as const;
+const tools = ["codex", "claude", "hermes", "opencode", "openclaw", "pi"] as const;
 type Tool = (typeof tools)[number];
-const name = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", openclaw: "OpenClaw", pi: "Pi" };
+const name = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", openclaw: "OpenClaw", pi: "Pi", hermes: "Hermes Agent" };
 const byTool = <V,>(fn: (t: Tool, i: number) => V) =>
   Object.fromEntries(tools.map((t, i) => [t, fn(t, i)])) as Record<Tool, V>;
 const statusOf = (t: Tool) =>
@@ -351,7 +351,7 @@ export default function App() {
       });
       setStates(next);
       setBase(savedBase(next));
-      setSelected(tools.some((t) => next[t].configured) ? { ...none } : byTool((t) => next[t].detected));
+      setSelected(tools.some((t) => next[t].configured) ? { ...none } : byTool((t) => t !== "hermes" && next[t].detected));
       setIssues(byTool((t) => next[t].warning ?? ""));
       if (suggested) {
         setDraft(suggested);
@@ -462,7 +462,7 @@ export default function App() {
   const batch = adding ? additions : chosen;
   function submit() {
     if (!ready) return;
-    if (switching || (token && base !== defaultURL && !saved)) setPanel("switch");
+    if ((batch.includes("hermes") && (!states.hermes.configured || token)) || switching || (token && base !== defaultURL && !saved)) setPanel("switch");
     else void run();
   }
   async function run(restore = false) {
@@ -752,7 +752,7 @@ export default function App() {
               <img
                 className={"tool-icon " + t}
                 alt=""
-                src={"/tools/" + t + (t === "codex" || t === "claude" ? ".png" : ".svg")}
+                src={"/tools/" + t + (t === "codex" || t === "claude" || t === "hermes" ? ".png" : ".svg")}
               />
               <span className="tool-detail">
               <b>{name[t]}</b>
@@ -854,6 +854,7 @@ export default function App() {
           <div className="preferences">
             <strong className="setup-address">{base}</strong>
             <p>{batch.map((t) => name[t]).join("、")} 的请求将发往此地址。配置前自动备份，其他工具保持不变。</p>
+            {batch.includes("hermes") && <p>Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。</p>}
             <div className="choices">
               <button autoFocus onClick={() => setPanel(null)}>取消</button>
               <button className="confirm" disabled={!ready} onClick={() => void run()}>确认配置</button>
@@ -966,6 +967,7 @@ export default function App() {
         ) : (
           <>
             <p>恢复到上一次切换前的配置。未切换过的工具将恢复到接入前，其他工具保持不变。</p>
+            {batch.includes("hermes") && <p>Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。</p>}
             {installed.map((t) => (
               <label key={t} className="restore-tool">
                 <input

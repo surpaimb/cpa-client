@@ -1,5 +1,7 @@
 # CPA for macOS
 
+[Hermes Agent 配置与恢复](README.md#接入-hermes-agent)　CPA 自身的加密备份和 Hermes 使用的凭据文件分开保存。Hermes 从本机 `.env` 明文读取 Key，请勿分享此文件。
+
 正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
 该客户端使用 SwiftUI、AppKit、CryptoKit 和 toml++ 原生实现。构建目标为 macOS 12 及以上的 Apple 芯片和 Intel Mac，实际可用范围还取决于本机工具版本。

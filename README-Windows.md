@@ -1,5 +1,7 @@
 # Windows 构建与验证
 
+[Hermes Agent 配置与恢复](README.md#接入-hermes-agent)　CPA 自身的加密备份和 Hermes 使用的凭据文件分开保存。Hermes 从本机 `.env` 明文读取 Key，请勿分享此文件。
+
 正式发布请[推送版本标签](site/sync/)。以下步骤用于本地复现。
 
 客户端面向 Windows x64，运行需要 WebView2。打包时联网获取微软 Evergreen 引导程序并验证发布者签名。安装前检查系统和当前用户的 WebView2 注册信息，缺失时自动联网补装并复查。补装失败会停止安装，不会覆盖现有客户端。可先使用[微软官方离线安装包](https://developer.microsoft.com/microsoft-edge/webview2/)安装运行时再重试。构建使用 Node.js 22、pnpm 11.25.0、Rust GNU、WinLibs MinGW 和 NSIS 3。请从仓库根目录在 PowerShell 中执行。包名保留原工作区名称，以便复用锁文件。

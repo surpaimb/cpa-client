@@ -125,7 +125,7 @@ struct Panel: View {
     } label: {
       HStack(spacing: 12) {
         if let file = Bundle.main.url(
-          forResource: t.code, withExtension: t.extra == nil ? "png" : "svg", subdirectory: "tools"),
+          forResource: t.code, withExtension: (t.extra == nil || t == .hermes) ? "png" : "svg", subdirectory: "tools"),
           let image = NSImage(contentsOf: file)
         {
           Image(nsImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
@@ -281,7 +281,8 @@ struct Panel: View {
         Button("确认配置") { c.act() }
       } message: {
         Text(c.targets.map(\.rawValue).joined(separator: "、") + " 的请求将发往 " + c.address
-          + "。配置前自动备份，其他工具不变。")
+          + "。配置前自动备份，其他工具不变。"
+          + (c.targets.contains(.hermes) ? "Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。" : ""))
       }
       .onChange(of: switchPrompt) { _ in c.inspecting = switchPrompt }
       .sheet(isPresented: $confirm) {

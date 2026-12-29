@@ -12,6 +12,7 @@ for pid in $(pgrep -x CPA || true); do
 done
 mkdir -p "$B" "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/Info.plist "$app/Contents/"
+cp third_party/libyaml/License "$app/Contents/Resources/libyaml-LICENSE"
 cp macos/vendor/tomlplusplus-LICENSE "$app/Contents/Resources/"
 cp -R public/tools public/providers "$app/Contents/Resources/"
 cp src-tauri/src/opencode.js "$app/Contents/Resources/"
@@ -30,8 +31,11 @@ build_slice() {
   if [[ ! -e "$obj" || macos/Config.cpp -nt "$obj" || macos/Config.h -nt "$obj" || macos/vendor/toml-3.4.0.hpp -nt "$obj" ]]; then
     xcrun clang++ -std=c++17 -Wno-deprecated-literal-operator -O2 -target "$arch-apple-macos12.0" -c macos/Config.cpp -o "$obj"
   fi
-  if [[ ! -e "$bin" || "$obj" -nt "$bin" || "$0" -nt "$bin" || -n "$(find macos -maxdepth 1 -name '*.swift' -newer "$bin" -print -quit)" ]]; then
-    xcrun swiftc -O -whole-module-optimization -import-objc-header macos/Config.h -target "$arch-apple-macos12.0" macos/*.swift "$obj" -lc++ -o "$bin"
+  if [[ ! -e "$B/hermes-$arch.a" || -n "$(find native third_party/libyaml script/build_hermes.sh -newer "$B/hermes-$arch.a" -print -quit)" ]]; then
+    bash script/build_hermes.sh "$arch"
+  fi
+  if [[ "$B/hermes-$arch.a" -nt "$bin" || ! -e "$bin" || "$obj" -nt "$bin" || "$0" -nt "$bin" || -n "$(find macos -maxdepth 1 -name '*.swift' -newer "$bin" -print -quit)" ]]; then
+    xcrun swiftc -O -whole-module-optimization -import-objc-header macos/Config.h -target "$arch-apple-macos12.0" macos/*.swift "$obj" "$B/hermes-$arch.a" -lc++ -o "$bin"
   fi
 }
 build_slice arm64 & p1=$!

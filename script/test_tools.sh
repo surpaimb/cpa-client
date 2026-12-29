@@ -7,7 +7,7 @@ exe="$scratch/CPA test"
 cp src-tauri/src/opencode.js "$scratch/"
 xcrun swiftc -D CPA_TESTING -import-objc-header macos/Config.h \
   macos/{Catalog,Storage,Profile,Claude,Tools}.swift macos/Tests/ExtraTools.swift \
-  "build/$(uname -m).o" -lc++ -o "$exe"
+  "build/$(uname -m).o" "build/hermes-$(uname -m).a" -lc++ -o "$exe"
 env -i HOME="$scratch" PATH=/usr/bin:/bin CPA_TEST_ROOT="$scratch/profiles" \
   XDG_CONFIG_HOME="$scratch/config" OPENCLAW_STATE_DIR="$scratch/openclaw" \
-  PI_CODING_AGENT_DIR="$scratch/pi" "$exe"
+  HERMES_HOME="$scratch/hermes" PI_CODING_AGENT_DIR="$scratch/pi" "$exe"

@@ -3,11 +3,12 @@
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const pins = {
-  "Cargo.lock": "949de06da587febb9890063b450a710cfe73145ac4bae1a671726e915f56cd7d",
+  "third_party/libyaml/License": "c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29",
+  "Cargo.lock": "fb6a472b412ce14f49cbbd03dbfaeef6da3924b9358054bdbd1c26a129601fd2",
   "pnpm-lock.yaml": "b842eff0d882db2f5ac228185461009c2155187c35b3fc454b12dd7a80644e91",
   "package.json": "af97605da2f318557c5f1fa22bc306e44ef70f15bc93da426173e36d84e22195",
   "third_party/cc-switch/LICENSE": "d7205ca3df388956995a2f1bb31c03c10a408e619e4f9588bdbd6b243bec3b1f",
-  "scripts/windows/THIRD-PARTY.txt": "688a727351bcb584ec0738176b49523ceb0502f06dd3d75039600629e77d2541",
+  "scripts/windows/THIRD-PARTY.txt": "06b7588a373bc7c070026c88e749d0d2568fe5b4d832c913bfe8f512b8695893",
 };
 for (const [file, hash] of Object.entries(pins)) {
   let contents = fs.readFileSync(file);

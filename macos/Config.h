@@ -9,3 +9,4 @@ char *cpa_current_model(const char *current);
 #ifdef __cplusplus
 }
 #endif
+#include "../native/hermes.h"

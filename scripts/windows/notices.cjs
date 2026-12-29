@@ -11,6 +11,7 @@ function store(group,src){
  if(!texts.has(text))texts.set(text,new Set());
  texts.get(text).add(group);
 }
+store("libyaml 0.2.5","third_party/libyaml/License");
 store("CC Switch","third_party/cc-switch/LICENSE");
 const rust=fs.readFileSync("Cargo.lock","utf8").split("[[package]]").filter(x=>x.includes('source = "registry+')).map(x=>"cargo:"+x.match(/name = "([^"]+)"/)[1]+"@"+x.match(/version = "([^"]+)"/)[1]);
 for(const dep of rust)if(!found.has(dep)){throw new Error("No published notices for "+dep)}

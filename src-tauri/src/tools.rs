@@ -26,8 +26,9 @@ pub enum Tool {
     OpenCode,
     OpenClaw,
     Pi,
+    Hermes,
 }
-pub const TOOLS: [Tool; 3] = [Tool::OpenCode, Tool::OpenClaw, Tool::Pi];
+pub const TOOLS: [Tool; 4] = [Tool::OpenCode, Tool::OpenClaw, Tool::Pi, Tool::Hermes];
 
 fn dir(name: &str) -> Option<PathBuf> {
     env::var_os(name)
@@ -40,15 +41,26 @@ impl Tool {
             Self::OpenCode => "opencode",
             Self::OpenClaw => "openclaw",
             Self::Pi => "pi",
+            Self::Hermes => "hermes",
         }
     }
     fn paths(self) -> R<Paths> {
+        #[cfg(test)]
+        if let Some(root) = dir("CPA_TEST_ROOT") {
+            if !root.join(".isolated").is_file() { return Err(IO.into()); }
+            let sub = if self == Self::Hermes { "agent" } else { self.name() };
+            return self.at(root.join(sub), root.join("profiles"));
+        }
         let h = dirs::home_dir().ok_or(IO)?;
         let home = match self {
             Self::OpenCode => dir("XDG_CONFIG_HOME")
                 .unwrap_or_else(|| h.join(".config"))
                 .join("opencode"),
             Self::OpenClaw => dir("OPENCLAW_STATE_DIR").unwrap_or_else(|| h.join(".openclaw")),
+            Self::Hermes => {
+                if dir("HERMES_DATA_DIR_SUFFIX").is_some() { return Err(HERMES_FORMAT.into()); }
+                dir("HERMES_HOME").unwrap_or(dirs::data_local_dir().ok_or(IO)?.join("hermes"))
+            }
             Self::Pi => dir("PI_CODING_AGENT_DIR").unwrap_or_else(|| h.join(".pi/agent")),
         };
         let base = dirs::data_local_dir().ok_or(IO)?.join("AishuiCPA/profiles");
@@ -62,6 +74,10 @@ impl Tool {
         Ok(p)
     }
     fn detected(self) -> bool {
+        if self == Self::Hermes && dirs::data_local_dir()
+            .is_some_and(|d| d.join("hermes/bin/hermes.exe").is_file()) {
+            return true;
+        }
         env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .chain(dirs::home_dir().map(|h| h.join(".local/bin")))
             .chain(dirs::data_dir().map(|h| h.join("npm")))
@@ -82,6 +98,7 @@ impl Tool {
                 "/agents/defaults/model",
             ],
             Self::Pi => &["/providers/aishui-cpa"],
+            Self::Hermes => &[], // Whole-file ownership checks below for YAML and .env.
         }
     }
 }
@@ -158,6 +175,10 @@ fn section<'a>(v: &'a mut Value, k: &str) -> R<&'a mut Value> {
 
 impl Files {
     fn get(t: Tool, p: &Paths) -> R<Self> {
+        if t == Tool::Hermes && text(&p.home.join("active_profile"))?
+            .is_some_and(|v| !matches!(v.trim(), "" | "default")) {
+            return Err(HERMES_FORMAT.into());
+        }
         if t == Tool::OpenCode
             && (p.home.join("opencode.jsonc").exists()
                 || dir("OPENCODE_CONFIG").is_some()
@@ -176,6 +197,10 @@ impl Files {
         })
     }
     fn validate(&self, t: Tool, prior: Option<&Record>) -> R<()> {
+        if t == Tool::Hermes {
+            if prior.is_some_and(|pr| *self != pr.installed) { return Err(CONFLICT.into()); }
+            return Ok(());
+        }
         let doc = parse(&self.config)?;
         if t == Tool::OpenCode && doc.get("providers").is_some() {
             return Err("已有 OpenCode V2 格式配置，已保留原文件".into());
@@ -230,6 +255,7 @@ impl Files {
             .collect::<Vec<_>>();
         let mut doc = parse(&self.config)?;
         let companion = match t {
+            Tool::Hermes => return Err(BAD.into()),
             Tool::OpenCode => {
                 let rows = s
                     .models
@@ -284,6 +310,7 @@ impl Files {
         })
     }
     fn restore(&self, t: Tool, original: &Files) -> R<Files> {
+        if t == Tool::Hermes { return Ok(original.clone()); }
         let mut config = undo(&self.config, &original.config, t.fields())?;
         if t == Tool::OpenClaw && parse(&original.config)?.get("models").is_none() {
             let mut v = parse(&config)?;
@@ -389,7 +416,7 @@ fn credential(t: Tool, tag: &str) -> R<SecretString> {
 }
 pub fn auth(name: &str, tag: &str) -> R<()> {
     use std::io::{self, Read, Write};
-    let t = TOOLS.into_iter().find(|t| t.name() == name).ok_or(BAD)?;
+    let t = TOOLS.into_iter().find(|t| t.name() == name && *t != Tool::Hermes).ok_or(BAD)?;
     if t == Tool::OpenClaw {
         let req: Value = serde_json::from_reader(io::stdin().lock().take(4096)).map_err(|_| BAD)?;
         if req["protocolVersion"] != 1 || req["provider"] != ID || req["ids"] != json!(["client"]) {
@@ -544,11 +571,15 @@ fn save(
 ) -> R<Summary> {
     let prior = old.map(|b| decode(p, b)).transpose()?;
     files.validate(t, prior.as_ref())?;
-    let installed = files.project(t, p, &summary, exe)?;
     let original = prior
         .as_ref()
         .map(|r| r.original.clone())
         .unwrap_or_else(|| files.clone());
+    let installed = if t == Tool::Hermes {
+        hermes_files(&original, &summary, key.expose_secret().trim())?
+    } else {
+        files.project(t, p, &summary, exe)?
+    };
     summary.updated = profile::now();
     summary.changed = files != &installed
         || prior
@@ -592,9 +623,82 @@ fn restore_at(t: Tool, p: &Paths) -> R<()> {
     current.commit(t, p, Some(&old), None, &after, None)
 }
 
+const HERMES_FORMAT: &str = "请检查 Hermes 的配置目录、当前档案和 YAML 格式，已保留原设置";
+fn hermes_files(original: &Files, s: &Summary, key: &str) -> R<Files> {
+    use std::ffi::{c_char, CStr, CString};
+    const VARIABLE: &str = "AISHUI_CPA_HERMES_API_KEY";
+    unsafe extern "C" {
+        fn cpa_hermes_edit(original: *const c_char, model: *const c_char, provider: *const c_char) -> *mut c_char;
+        fn cpa_hermes_free(text: *mut c_char);
+    }
+    let yaml = original.config.as_deref().unwrap_or("");
+    let mut companion = original.companion.clone().unwrap_or_default();
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic() && ![34,36,39,92,96].contains(&b))
+        || companion.contains('\0') {
+        return Err(HERMES_FORMAT.into());
+    }
+    if env::var_os(VARIABLE).is_some() || yaml.contains(VARIABLE)
+        || companion.to_ascii_uppercase().contains(VARIABLE) {
+        return Err(CONFLICT.into());
+    }
+    let entry = json!({
+        "name":"CPA", "api":s.api_url, "key_env":VARIABLE, "transport":"chat_completions",
+        "default_model":s.model, "discover_models":false, "models":s.models
+    });
+    let source = CString::new(yaml).map_err(|_| HERMES_FORMAT)?;
+    let model = CString::new(json!(s.model).to_string()).map_err(|_| HERMES_FORMAT)?;
+    let provider = CString::new(entry.to_string()).map_err(|_| HERMES_FORMAT)?;
+    // The editor never receives the credential. Inputs live through the call and
+    // the sole returned allocation is copied before being released by its owner.
+    let config = unsafe {
+        let ptr = cpa_hermes_edit(source.as_ptr(), model.as_ptr(), provider.as_ptr());
+        if ptr.is_null() { return Err(HERMES_FORMAT.into()); }
+        let result = CStr::from_ptr(ptr).to_str().map(str::to_owned).map_err(|_| HERMES_FORMAT);
+        cpa_hermes_free(ptr);
+        result?
+    };
+    let nl = if companion.contains("\r\n") { "\r\n" } else { "\n" };
+    if !companion.is_empty() && !companion.ends_with('\n') { companion.push_str(nl); }
+    companion.push_str(VARIABLE);
+    companion.push_str("='");
+    companion.push_str(key);
+    companion.push('\'');
+    companion.push_str(nl);
+    Ok(Files { config: Some(config), companion: Some(companion) })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Invoked only by script/test_hermes.py with a private, disposable test root.
+    #[test]
+    #[ignore]
+    fn hermes_cli_driver() {
+        use std::io::BufRead;
+        let root = PathBuf::from(env::var_os("CPA_TEST_ROOT").unwrap());
+        assert!(root.is_absolute() && root.join(".isolated").is_file());
+        let base = env::var("CPA_LOOPBACK").unwrap();
+        assert!(base.starts_with("http://127.0.0.1:"));
+        let tool = Tool::Hermes;
+        assert_eq!(tool.paths().unwrap().home, root.join("agent"));
+        assert_eq!(Tool::Pi.paths().unwrap().home, root.join("pi"));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        match env::var("CPA_TEST_STEP").unwrap().as_str() {
+            "apply" => {
+                assert!(tool.detected());
+                let key = SecretString::new(std::io::stdin().lock().lines().next().unwrap().unwrap());
+                rt.block_on(update(Tool::Pi, Some((Some(key), base.clone())))).unwrap();
+                rt.block_on(update(tool, Some((None, base)))).unwrap();
+            }
+            "sync" => { rt.block_on(update(tool, None)).unwrap(); }
+            "restore" => restore(tool).unwrap(),
+            "finish" => {
+                assert!(!info(tool).unwrap().configured && info(Tool::Pi).unwrap().configured);
+                restore(Tool::Pi).unwrap();
+            }
+            _ => panic!("unknown test step"),
+        }
+    }
     #[test]
     fn projection_sync_conflict_and_restore() {
         for t in TOOLS {
@@ -607,7 +711,12 @@ mod tests {
                 let key = SecretString::new("test-only-no-credential");
                 if existing {
                     fs::create_dir_all(&p.home).unwrap();
-                    fs::write(p.config(), "{\"other\":true}  \n").unwrap();
+                    if t == Tool::Hermes {
+                        fs::write(p.config(), "# 已有🌱\r\nmodel:\r\n  default: old\r\n  context_length: 2048\r\nproviders:\r\n  other: {api: local}\r\n").unwrap();
+                        fs::write(p.companion(), "FOO=old").unwrap();
+                    } else {
+                        fs::write(p.config(), "{\"other\":true}  \n").unwrap();
+                    }
                     if t == Tool::Pi {
                         fs::write(
                             p.companion(),
@@ -630,7 +739,7 @@ mod tests {
                 save(t, &p, None, &before, &key, s.clone(), &exe).unwrap();
                 let files = Files::get(t, &p).unwrap();
                 assert!(!files.config.as_ref().unwrap().contains("test-only"));
-                let doc = parse(&files.config).unwrap();
+                let doc = if t == Tool::Hermes { Value::Null } else { parse(&files.config).unwrap() };
                 match t {
                     Tool::OpenCode => {
                         assert_eq!(doc["provider"][ID]["api"], s.api_url);
@@ -646,14 +755,21 @@ mod tests {
                             .chars()
                             .all(|c| c.is_ascii_uppercase() || c == '_')));
                     }
+                    Tool::Hermes => {
+                        let yaml = files.config.as_deref().unwrap();
+                        assert!(yaml.contains("custom:aishui-cpa") && yaml.contains("key_env"));
+                        if existing {
+                            assert!(yaml.contains("context_length: 2048") && yaml.contains("other: {api: local}"));
+                        }
+                    }
                     Tool::Pi => assert_eq!(parse(&files.companion).unwrap()["defaultProvider"], ID),
                 }
-                assert!(!files
+                assert_eq!(t == Tool::Hermes, files
                     .companion
                     .as_deref()
                     .unwrap_or("")
                     .contains("test-only"));
-                if existing {
+                if existing && t != Tool::Hermes {
                     assert_eq!(parse(&files.config).unwrap()["other"], true)
                 }
                 let previous = fs::read(p.state()).unwrap();

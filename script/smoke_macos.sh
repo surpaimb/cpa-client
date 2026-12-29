@@ -58,8 +58,11 @@ _ = copy()?.terminate()
 exit(1)
 SWIFT
 xcrun swiftc "$scratch/check.swift" -o "$scratch/check"
-/usr/bin/open -n --env "CODEX_HOME=$scratch/codex" --env "CLAUDE_CONFIG_DIR=$scratch/claude" --env CPA_SMOKE=1 "$installed"
+/usr/bin/open -n --env "CODEX_HOME=$scratch/codex" --env "CLAUDE_CONFIG_DIR=$scratch/claude" --env "HERMES_HOME=$scratch/hermes" --env "XDG_CONFIG_HOME=$scratch/config" --env "OPENCLAW_STATE_DIR=$scratch/openclaw" --env "PI_CODING_AGENT_DIR=$scratch/pi" --env CPA_SMOKE=1 "$installed"
 "$scratch/check" "$installed"
 test ! -e "$scratch/codex/config.toml"
 test ! -e "$scratch/claude/settings.json"
+test ! -e "$scratch/hermes/config.yaml"
+test ! -e "$scratch/hermes/.env"
+cmp public/tools/hermes.png "$installed/Contents/Resources/tools/hermes.png"
 echo "macOS $version installation and launch passed"

@@ -219,11 +219,14 @@ impl Paths {
             Some("opencode") => "opencode.json",
             Some("openclaw") => "openclaw.json",
             Some("pi") => "models.json",
+            Some("hermes") => "config.yaml",
             _ => "config.toml",
         })
     }
     pub fn companion(&self) -> PathBuf {
-        if self.id.starts_with("opencode-") {
+        if self.id.starts_with("hermes-") {
+            self.home.join(".env")
+        } else if self.id.starts_with("opencode-") {
             self.home.join("plugins/aishui-cpa.js")
         } else {
             self.home.join("settings.json")

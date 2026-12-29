@@ -3,10 +3,11 @@ import SwiftUI
 enum Tool: String, CaseIterable, Identifiable {
   case codex = "Codex"
   case claude = "Claude Code"
+  case hermes = "Hermes Agent"
   case opencode = "OpenCode"
   case openclaw = "OpenClaw"
   case pi = "Pi"
-  var code: String { self == .claude ? "claude" : rawValue.lowercased() }
+  var code: String { self == .claude ? "claude" : self == .hermes ? "hermes" : rawValue.lowercased() }
   var extra: Extra? { Extra(rawValue: code) }
   var id: String { rawValue }
 }
@@ -159,7 +160,7 @@ extension Tool {
     if Engine.installed { found.insert(.codex) }
     if Claude.detected { found.insert(.claude) }
     for t in Tool.allCases where t.extra?.detected == true { found.insert(t) }
-    if !ready { selected = found }
+    if !ready { selected = found.subtracting([.hermes]) }
     detected = found
   }
   func start() {
@@ -245,7 +246,8 @@ extension Tool {
   }
   var targets: [Tool] { current && !additions.isEmpty ? additions : chosen }
   var needsConfirmation: Bool {
-    targets.contains { summaries[$0] != nil && url($0) != address } ||
+    (targets.contains(.hermes) && (summaries[.hermes] == nil || !key.isEmpty)) ||
+      targets.contains { summaries[$0] != nil && url($0) != address } ||
       (address != baseURL && !key.isEmpty && !saved(address))
   }
   func act() {
