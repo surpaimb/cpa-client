@@ -1,6 +1,6 @@
 # CPA Client 的 20 款工具
 
-本页描述开发分支，对照 [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_ZH.md) 的工具列表。CPA 负责配置网关和 Key。账号、订阅、额度及模型权限由各工具和服务商管理。
+本页描述 CPA Client v0.2.12，对照 [CC Switch v4.0.66](https://github.com/farion1231/cc-switch/blob/v4.0.66/README_ZH.md) 的工具列表。CPA 负责配置网关和 Key。账号、订阅、额度及模型权限由各工具和服务商管理。
 
 ## 如何配置 WorkBuddy
 
@@ -14,7 +14,9 @@
 
 ## 对照表
 
-“配置测试”表示在 Windows 和 macOS 的隔离目录中验证了初次写入、保留原配置、模型更新、切换地址、检测冲突和独立恢复。“请求测试”还要求工具或其引擎从磁盘读取配置，向本机测试网关发出含预期模型及测试凭据的请求，并收到回复。测试未调用付费模型，也不证明特定网关支持全部协议。
+“配置测试”表示在 Windows 和 macOS 的隔离目录中验证了初次写入、保留原配置、模型更新、切换地址、检测冲突和独立恢复。“请求测试”还要求工具或其引擎从磁盘读取配置，向本机测试网关发出含预期模型及测试凭据的请求，并收到回复。本机测试不能证明特定网关支持全部协议。
+
+**v0.2.12 在线复测**　macOS 和 Windows 各验证了 WorkBuddy 引擎、WorkBuddy Code 和 Hermes Agent。隔离配置经本机中转访问 CPA 网关，真实 Key 只用于上游 HTTPS 请求。三款工具均使用 `gpt-6.3-astra` 完成流式对话，核对随机回复后独立恢复。Mac 使用 WorkBuddy 桌面版内置引擎，Windows 使用腾讯发布的同名引擎。未覆盖两个桌面端的图形操作。Gemini CLI 仅验证本地协议，其余工具的测试范围见下表。
 
 | 工具 | 写入范围或启用方式 | 本轮验证 |
 | --- | --- | --- |
@@ -22,7 +24,7 @@
 | Claude Code | 原有 Messages 接入 | 配置回归，Mac CLI 请求测试 |
 | OpenCode | 原有 V1 供应商 | 原有预览，配置回归 |
 | OpenClaw | 原有供应商与凭据引用 | 原有预览，配置回归 |
-| Hermes Agent | 默认档案 | 本分支已有，配置回归 |
+| Hermes Agent | 默认档案 | 本版新增，配置回归 |
 | Pi | 原有模型和设置文件 | 原有预览，配置回归 |
 | WorkBuddy | 中国版的 `.workbuddy/models.json`，选择 CPA 模型 | 配置测试，Mac 内置引擎及 Windows 腾讯包内同名引擎请求测试 |
 | WorkBuddy Code | `.codebuddy/models.json`，在模型菜单中选择 | 配置测试，双端 CLI 请求测试 |

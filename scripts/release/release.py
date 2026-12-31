@@ -81,6 +81,9 @@ def publish(version, paths):
              "支持修改 API URL、自动检查和安装有签名的更新。v0.2.4 及更早版本请先手动升级一次。\n\n"
              "Windows 安装包未签名，macOS 使用临时签名，未经 Apple 公证。\n\n"
              "附件包含 SHA256SUMS.txt。官网校验完成后会同步更新。\n\n" + SITE)
+    highlights = Path("docs/releases") / f"{tag}.md"
+    if highlights.is_file():
+        notes = highlights.read_text(encoding="utf-8").strip() + "\n\n" + notes
     gh("release", "create", tag, *map(str, paths), "--repo", mirror.REPO,
        "--draft", "--verify-tag", "--title", f"CPA Client {tag}", "--notes", notes)
     draft = json.loads(gh("release", "view", tag, "--repo", mirror.REPO,

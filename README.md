@@ -4,7 +4,7 @@
 
 Windows 和 macOS 支持 Codex 桌面端、Codex CLI、Claude Code 和 Hermes Agent。OpenCode、OpenClaw 和 Pi 为预览功能。
 
-**开发版工具预览**　[20 款工具对照表和 WorkBuddy 操作步骤](docs/tools-preview.md)。新增 14 项默认不勾选，可在「更多工具」里搜索。部分工具在本机配置文件中明文保存 Key，需要确认后才写入。官网已发布版本请以对应标签为准。
+**v0.2.12 工具预览**　[20 款工具对照表和 WorkBuddy 操作步骤](docs/tools-preview.md)。新增 14 项默认不勾选，可在「更多工具」里搜索。部分工具在本机配置文件中明文保存 Key，需要确认后才写入。详见[本版验证范围](docs/tools-preview.md#对照表)。
 
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
 
