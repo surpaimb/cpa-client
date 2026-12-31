@@ -6,6 +6,7 @@ on:
     # GitHub applies path filters to branch pushes, never to tag pushes.
     paths:
       - '.github/workflows/release.yml'
+      - '.gitattributes'
       - 'scripts/release/**'
       - 'scripts/windows/**'
       - 'script/build_and_run.sh'

@@ -11,3 +11,6 @@ crates/employee-config-core/tests/fixtures/** -text
 /script/*.sh text eol=lf
 
 /third_party/libyaml/** -text
+
+/third_party/nlohmann/LICENSE.MIT -text
+/macos/vendor/tomlplusplus-LICENSE -text
