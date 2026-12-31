@@ -218,68 +218,96 @@ struct Panel: View {
       }.buttonStyle(.plain).disabled(c.shown.isEmpty).help("查看模型目录")
     }
   }
+
+  private var confirmationText: String {
+    let targets = c.targets
+    var message = targets.map(\.rawValue).joined(separator: "、")
+    message += " 的请求将发往 " + c.address + "。配置前自动备份，其他工具不变。"
+    if targets.contains(where: { $0.preview }) {
+      message += "预览工具会在本机配置文件中明文保存 Key。请勿分享。部分工具需重启后在应用内选择 CPA 模型。"
+    }
+    if targets.contains(.desktop) { message += "Claude Desktop 请切换到第三方模式。" }
+    if targets.contains(.dsh) { message += "仅配置 DeepSeek Harness 桌面档案。" }
+    if targets.contains(.hermes) {
+      message += "Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。"
+    }
+    return message
+  }
+
+  private var header: some View {
+    HStack(spacing: 12) {
+      Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
+        width: 52, height: 52
+      ).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("CPA").font(.system(size: 24, weight: .bold, design: .rounded))
+        HStack(spacing: 4) {
+          Text("macOS 客户端 ·").font(.callout).foregroundStyle(.secondary)
+          VersionButton(c: c, tint: teal)
+        }
+      }
+      Spacer()
+      HStack(spacing: 6) {
+        Circle().fill(badge).frame(width: 7, height: 7)
+        Text(c.failed ? "需检查" : c.current && c.installed.contains(where: { c.url($0) == c.address }) ? "已配置" : "待配置")
+      }.font(.callout.weight(.medium)).foregroundColor(badge).padding(.horizontal, 10).padding(
+        .vertical, 6
+      ).background(Capsule().fill(badge.opacity(0.1)))
+    }.padding(.bottom, 12)
+  }
+
+  private var configureButton: some View {
+    Button {
+      if c.needsConfirmation { switchPrompt = true } else { c.act() }
+    } label: {
+      HStack(spacing: 9) {
+        if c.busy {
+          ProgressView().controlSize(.small)
+        } else {
+          Image(systemName: c.syncing ? "arrow.triangle.2.circlepath" : "checkmark")
+        }
+        Text(c.busy ? (c.syncing ? "正在同步…" : "正在配置…") : action)
+        if !c.busy && !c.targets.isEmpty { Text("· \(c.targets.count) 项").font(.callout) }
+      }.font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 46)
+        .foregroundColor(c.enabled ? .white : .primary.opacity(0.65)).background(
+          RoundedRectangle(cornerRadius: 11).fill(
+            c.enabled ? green : Color.secondary.opacity(0.20))
+        )
+        .contentShape(Rectangle())
+    }.buttonStyle(CPAActionStyle()).disabled(!c.enabled).keyboardShortcut(.defaultAction)
+  }
+
+  private var backupBar: some View {
+    HStack {
+      Image(systemName: "shield.lefthalf.filled")
+      Text(
+        c.summaries.values.map(\.updated).max().map {
+          "上次同步 " + $0.formatted(date: .omitted, time: .shortened)
+        }
+          ?? "自动备份")
+      Spacer()
+      Button {
+        restoreSet = c.installed.count == 1 ? Set(c.installed) : []
+        confirm = true
+      } label: {
+        Label("恢复原配置", systemImage: "arrow.counterclockwise").frame(height: 32)
+      }
+      .buttonStyle(.plain).disabled(!c.configured || c.busy)
+    }.font(.callout).foregroundColor(.secondary).padding(.top, 7)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 12) {
-        Image(nsImage: NSApplication.shared.applicationIconImage).resizable().frame(
-          width: 52, height: 52
-        ).accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: 2) {
-          Text("CPA").font(.system(size: 24, weight: .bold, design: .rounded))
-          HStack(spacing: 4) {
-            Text("macOS 客户端 ·").font(.callout).foregroundStyle(.secondary)
-            VersionButton(c: c, tint: teal)
-          }
-        }
-        Spacer()
-        HStack(spacing: 6) {
-          Circle().fill(badge).frame(width: 7, height: 7)
-          Text(c.failed ? "需检查" : c.current && c.installed.contains(where: { c.url($0) == c.address }) ? "已配置" : "待配置")
-        }.font(.callout.weight(.medium)).foregroundColor(badge).padding(.horizontal, 10).padding(
-          .vertical, 6
-        ).background(Capsule().fill(badge.opacity(0.1)))
-      }.padding(.bottom, 12)
+      header
       selector
       connection
       toolList
       Spacer(minLength: 8)
-      Button {
-        if c.needsConfirmation { switchPrompt = true } else { c.act() }
-      } label: {
-        HStack(spacing: 9) {
-          if c.busy {
-            ProgressView().controlSize(.small)
-          } else {
-            Image(systemName: c.syncing ? "arrow.triangle.2.circlepath" : "checkmark")
-          }
-          Text(c.busy ? (c.syncing ? "正在同步…" : "正在配置…") : action)
-          if !c.busy && !c.targets.isEmpty { Text("· \(c.targets.count) 项").font(.callout) }
-        }.font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 46)
-          .foregroundColor(c.enabled ? .white : .primary.opacity(0.65)).background(
-            RoundedRectangle(cornerRadius: 11).fill(
-              c.enabled ? green : Color.secondary.opacity(0.20))
-          )
-          .contentShape(Rectangle())
-      }.buttonStyle(CPAActionStyle()).disabled(!c.enabled).keyboardShortcut(.defaultAction)
+      configureButton
       Text(note).font(.callout).foregroundColor(c.failed ? .orange : .secondary)
         .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 54)
       Divider()
-      HStack {
-        Image(systemName: "shield.lefthalf.filled")
-        Text(
-          c.summaries.values.map(\.updated).max().map {
-            "上次同步 " + $0.formatted(date: .omitted, time: .shortened)
-          }
-            ?? "自动备份")
-        Spacer()
-        Button {
-          restoreSet = c.installed.count == 1 ? Set(c.installed) : []
-          confirm = true
-        } label: {
-          Label("恢复原配置", systemImage: "arrow.counterclockwise").frame(height: 32)
-        }
-        .buttonStyle(.plain).disabled(!c.configured || c.busy)
-      }.font(.callout).foregroundColor(.secondary).padding(.top, 7)
+      backupBar
     }.padding(.horizontal, 30).padding(.top, 18).padding(.bottom, 14)
       .frame(width: 478, height: 630).onAppear { inputFocused = !c.configured }.background(
         Color(nsColor: .windowBackgroundColor)
@@ -289,75 +317,19 @@ struct Panel: View {
         Button("取消", role: .cancel) {}
         Button("确认配置") { c.act() }
       } message: {
-        Text(c.targets.map(\.rawValue).joined(separator: "、") + " 的请求将发往 " + c.address
-          + "。配置前自动备份，其他工具不变。"
-          + (c.targets.contains(where: { $0.preview }) ? "预览工具会在本机配置文件中明文保存 Key。请勿分享。部分工具需重启后在应用内选择 CPA 模型。" : "")
-          + (c.targets.contains(.desktop) ? "Claude Desktop 请切换到第三方模式。" : "")
-          + (c.targets.contains(.dsh) ? "仅配置 DeepSeek Harness 桌面档案。" : "")
-          + (c.targets.contains(.hermes) ? "Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。" : ""))
+        Text(confirmationText)
       }
       .onChange(of: switchPrompt) { _ in c.inspecting = switchPrompt }
       .sheet(isPresented: $confirm) {
-        VStack(alignment: .leading, spacing: 16) {
-          Text("恢复原配置？").font(.title2.bold())
-          Text("恢复到上一次切换前的配置。未切换过的工具将恢复到接入前，其他工具保持不变。").foregroundStyle(.secondary)
-          ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-              ForEach(c.installed) { t in
-                Toggle(
-                  t.rawValue + " → " + (c.history[t]?.last.map(Gateway.label) ?? "接入前"),
-                  isOn: Binding(
-                    get: { restoreSet.contains(t) },
-                    set: { value in
-                      if value { restoreSet.insert(t) } else { restoreSet.remove(t) }
-                    }))
-              }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-          }.frame(height: min(230, CGFloat(c.installed.count) * 34))
-          HStack {
-            Spacer()
-            Button("取消") { confirm = false }.keyboardShortcut(.cancelAction)
-            Button("确认恢复", role: .destructive) {
-              confirm = false
-              c.restore(restoreSet)
-            }.disabled(restoreSet.isEmpty)
-          }
-        }.frame(width: 340).padding(22)
+        RestoreToolsSheet(
+          installed: c.installed, history: c.history, restoreSet: $restoreSet,
+          confirm: $confirm, restore: { c.restore($0) })
       }
       .sheet(isPresented: $c.settings) { Preferences(c: c) }
       .onChange(of: models) { _ in c.inspecting = models || confirm }
       .onChange(of: confirm) { _ in c.inspecting = models || confirm }
       .sheet(isPresented: $models) {
-        VStack(alignment: .leading, spacing: 12) {
-          HStack {
-            Text("工具模型").font(.title2.bold())
-            Spacer()
-            Button {
-              models = false
-            } label: {
-              Image(systemName: "xmark.circle.fill").font(.title3).frame(width: 28, height: 28)
-            }
-            .buttonStyle(.plain).help("关闭").accessibilityLabel("关闭").keyboardShortcut(.cancelAction)
-          }
-          ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-              ForEach(Tool.allCases) { t in
-                if let item = c.shown[t] {
-                  Text(t.rawValue).font(.headline)
-                  Text(item.apiURL ?? c.address).font(.callout).foregroundColor(.secondary)
-                  ForEach(item.visible, id: \.self) { name in
-                    Divider()
-                    HStack {
-                      Text(name).font(.system(.body, design: .monospaced))
-                      Spacer()
-                      if name == item.model && !t.preview { Text("默认").foregroundColor(teal) }
-                    }.padding(.vertical, 6)
-                  }
-                }
-              }
-            }
-          }
-        }.frame(width: 340, height: 360).padding(22)
+        ToolModelsSheet(shown: c.shown, address: c.address, teal: teal, models: $models)
       }
   }
 }
