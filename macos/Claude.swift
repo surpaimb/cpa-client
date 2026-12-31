@@ -99,11 +99,28 @@ struct Claude {
     let pr = try tool.saved()
     guard let base = pr.info.apiURL, tool.scope(base) == tag else { throw invalidState }
     if let actual = ProcessInfo.processInfo.environment["ANTHROPIC_BASE_URL"] {
-      let gateway = String(base.dropLast(3))
+      let gateway = try messagesBase(base)
       guard actual == gateway || actual == gateway + "/"
       else { throw claudeConflict }
     }
     try FileHandle.standardOutput.write(contentsOf: Data(pr.key.utf8))
+  }
+  // Keep the key bound to the account URL. Only Messages uses the extra prefix.
+  static func messagesBase(_ address: String) throws -> String {
+    guard address.hasSuffix("/v1") else { throw badCatalog }
+    return address == etherGateURL ? "https://ethergate.cn/anthropic" : String(address.dropLast(3))
+  }
+  static func etherGateModel(_ data: Object) throws -> String {
+    // No count_tokens route on EtherGate. Require a unique grant for the
+    // verified Messages model in the authenticated catalog.
+    let flash = "deepseek-official/deepseek-flash"
+    let success = data["success"] as? NSNumber
+    guard data["error"] == nil,
+      data["success"] == nil || (success.map { CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue } == true),
+      let rows = data["data"] as? [Object], rows.count <= 4096,
+      rows.filter({ $0["id"] as? String == flash }).count == 1
+    else { throw Failure("当前 Key 暂无可用于 Claude Code 的 EtherGate 模型，已保留原配置。") }
+    return flash
   }
   static func candidates(_ rows: [Object]) -> [String] {
     let names = Set(
@@ -131,6 +148,9 @@ struct Claude {
     guard let rows = data["data"] as? [Object] else { throw badCatalog }
     let models = candidates(rows)
     guard !models.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
+    if address == etherGateURL {
+      return Summary(claude: try etherGateModel(data), total: models.count, base: address)
+    }
     let declared = declaredModels(rows, endpoint: "anthropic")
     var fallback: String?
     for model in models.prefix(4) {
@@ -191,10 +211,13 @@ struct Claude {
     let installed: Data
     if syncing {
       guard let prior, let raw, prior.info.apiURL == info.apiURL else { throw claudeConflict }
-      if prior.info.model == info.model {
+      let gateway = try Self.messagesBase(address)
+      if prior.info.model == info.model,
+         (doc["env"] as? Object)?[variables[0]] as? String == gateway {
         installed = raw
       } else {
         var env = doc["env"] as? Object ?? [:]
+        env[variables[0]] = gateway
         for field in variables.dropFirst() { env[field] = info.model }
         doc["env"] = env
         installed = try encode(doc)
@@ -208,7 +231,7 @@ struct Claude {
       // Claude Code removes redundant model overrides on launch. Use a single source.
       doc.removeValue(forKey: "model")
       var env = doc["env"] as? Object ?? [:]
-      env[variables[0]] = String(address.dropLast(3))
+      env[variables[0]] = try Self.messagesBase(address)
       for field in variables.dropFirst() { env[field] = info.model }
       doc["env"] = env
       installed = try encode(doc)

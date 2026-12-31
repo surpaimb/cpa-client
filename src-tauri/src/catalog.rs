@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 pub const BASE: &str = "https://cpa.aishui.ren/v1";
+pub(crate) const ETHERGATE: &str = "https://ethergate.cn/v1";
 pub const DEFAULT: &str = "gpt-6.3-astra";
 pub const PROVIDER: &str = "cpa_aishui";
 pub fn codex_exe() -> Option<PathBuf> {
@@ -331,6 +332,17 @@ pub(crate) async fn model_list(client: &reqwest::Client, base: &str, token: &str
     Ok(list)
 }
 
+fn catalog_query<'a>(base: &str, version: &'a str) -> (&'static str, &'a str) {
+    if !version.is_empty() {
+        ("client_version", version)
+    } else if base == ETHERGATE {
+        // EtherGate requires a nonempty client_version to select the Codex schema.
+        ("client_version", "0.0.0")
+    } else {
+        ("format", "codex")
+    }
+}
+
 pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
     let base = endpoint(base)?;
     let token = key.expose_secret().trim();
@@ -355,7 +367,7 @@ pub async fn fetch(key: &SecretString, base: &str) -> R<Catalog> {
         return Err("当前 Key 暂无可用模型".into());
     }
     let version = version();
-    let param = if version.is_empty() { ("format", "codex") } else { ("client_version", version.as_str()) };
+    let param = catalog_query(&base, &version);
     let response = get(request().query(&[param])).await?;
     if response.get("models").is_some() {
         return Catalog::parse(response, Some(&ids));
@@ -379,6 +391,14 @@ fn fallback_ids(plain: &Value, response: &Value) -> R<BTreeSet<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_ethergate_uses_unknown_version_for_preconfiguration() {
+        assert_eq!(catalog_query(ETHERGATE, ""), ("client_version", "0.0.0"));
+        assert_eq!(catalog_query(ETHERGATE, "0.178.0-alpha.5"), ("client_version", "0.178.0-alpha.5"));
+        for base in [BASE, "https://ethergate.cn.example/v1", "https://ethergate.cn/custom/v1"] {
+            assert_eq!(catalog_query(base, ""), ("format", "codex"));
+        }
+    }
     #[test]
     fn validates_api_bases() {
         assert_eq!(endpoint(" https://CPA.aishui.ren/ ").unwrap(), BASE);

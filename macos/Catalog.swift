@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 
 let baseURL = "https://cpa.aishui.ren/v1"
+let etherGateURL = "https://ethergate.cn/v1"
 func endpoint(_ input: String) throws -> String {
   let invalid = Failure("请填写 HTTPS 接口地址，不含账号、参数或片段。HTTP 仅限本机。")
   var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -255,17 +256,22 @@ final class Network: NSObject, URLSessionTaskDelegate {
     try Task.checkCancellation()
     return try await request(url, key: key)
   }
+  static func catalogQuery(base: String, version: String) -> URLQueryItem {
+    // EtherGate selects its Codex schema only when client_version is nonempty.
+    if !version.isEmpty || base == etherGateURL {
+      return URLQueryItem(name: "client_version", value: version.isEmpty ? "0.0.0" : version)
+    }
+    return URLQueryItem(name: "format", value: "codex")
+  }
   static func fetch(_ key: String, base: String, checkEngine: Bool) async throws -> Catalog {
-    guard var source = URLComponents(string: try endpoint(base) + "/models"),
+    let address = try endpoint(base)
+    guard var source = URLComponents(string: address + "/models"),
       let requestURL = source.url else { throw badCatalog }
     let plain = try await modelList(requestURL, key: key)
     guard let rows = plain["data"] as? [Object] else { throw badCatalog }
     let ids = Set(rows.compactMap { $0["id"] as? String })
     guard !ids.isEmpty else { throw Failure("当前 Key 暂无可用模型。") }
-    let version = Engine.version()
-    source.queryItems = version.isEmpty
-      ? [URLQueryItem(name: "format", value: "codex")]
-      : [URLQueryItem(name: "client_version", value: version)]
+    source.queryItems = [catalogQuery(base: address, version: Engine.version())]
     let response = try await request(source.url!, key: key)
     var catalog: Catalog
     if response.keys.contains("models") {

@@ -72,6 +72,8 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 
 预设只提供地址，不附带 Key 或额度。可用工具和模型取决于服务商支持的协议、账号权限和本机版本。也可以选择「自定义」填写其他兼容网关的地址。添加预设不改变已有配置。切换地址会清空尚未保存的 Key 和本次勾选，仅允许复用同一地址的凭据。每个工具按自己已保存的地址和 Key 同步模型。
 
+**EtherGate 兼容性修复已合入源码，v0.2.12 安装包尚未包含。** 使用包含修复的版本时，选择 EtherGate，填写该平台的 Key，勾选 Codex 或 Claude Code。两个工具共用同一个服务商地址，客户端自动区分接口。未安装 Codex 时也能预先同步模型。Claude Code 需要 DeepSeek Flash 权限。详见[接入说明](docs/provider-setup.md#ethergate)。
+
 **只把 Claude Code 切到 88API，保留 Codex 使用 CPA**。选择 88API，填写该站点的 Key，只勾选 Claude Code，点「一键配置」并核对地址和工具名称。完成后重启 Claude Code。Codex 继续使用原配置。要撤销切换，点击 Claude Code 右侧的恢复图标，核对目标为 CPA 后确认。
 
 服务商切换会加密备份所选工具的配置和凭据。每次恢复退回上一层，最后一层才是接入前的配置。每个工具最多保留 12 次切换记录，达到上限时会提示先恢复。若切换后配置被外部改动，客户端会暂停恢复以免覆盖。更换同一地址的 Key 不会新增服务商切换记录。
@@ -126,10 +128,10 @@ macOS 默认目录为 `~/.hermes`，Windows 原生版为 `%LOCALAPPDATA%\hermes`
 | 工具 | 所需接口和选模方式 |
 | --- | --- |
 | Codex | 使用 Responses、`GET /v1/models` 和带 `client_version` 的 Codex 模型目录。 |
-| Claude Code | 从 `GET /v1/models` 选出候选，依次尝试最多四个，优先 Sonnet 及其他 Claude 模型。用固定短文本调用 `POST /v1/messages/count_tokens`，将首个通过检查的模型设为默认及三个模型别名。实际对话需要 `POST /v1/messages`。 |
+| Claude Code | 除 [EtherGate](docs/provider-setup.md#ethergate) 外，从 `GET /v1/models` 选出候选，依次尝试最多四个，优先 Sonnet 及其他 Claude 模型。用固定短文本调用 `POST /v1/messages/count_tokens`，将首个通过检查的模型设为默认及三个模型别名。实际对话需要 `POST /v1/messages`。 |
 | Hermes Agent、OpenCode、OpenClaw、Pi | 从 `GET /v1/models` 同步模型，过滤常见的非聊天模型，优先使用 `gpt-6.3-astra`。对话要求网关支持 `POST /v1/chat/completions` 和流式输出。列表中的每个模型是否可用取决于上游的协议支持。 |
 
-Claude Code 的 API URL 要以 `/v1` 结尾。CPA 写入网关地址时会去掉末尾的 `/v1`，保留自定义路径前缀。计数检查不生成模型回复，无法保证上游实际对话一定成功。配置失败时可单独重试该工具。
+Claude Code 的 API URL 要以 `/v1` 结尾。普通网关写入 Claude Code 时会去掉末尾的 `/v1`，保留自定义路径前缀。EtherGate 使用[独立 Messages 路径](docs/provider-setup.md#ethergate)。配置检查不生成模型回复，实际对话还取决于上游可用性。配置失败时可单独重试该工具。
 
 ## 接口地址与自动更新
 

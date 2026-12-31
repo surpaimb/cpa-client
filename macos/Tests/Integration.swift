@@ -21,7 +21,58 @@ import Foundation
       exit(1)
     }
   }
+  static func checkEtherGateSettings(_ scratch: URL, _ exe: URL) throws {
+    let tool = try Claude(home: scratch.appendingPathComponent("claude"),
+                          base: scratch.appendingPathComponent("claude-profiles"))
+    try privateDir(tool.store.home)
+    let file = tool.store.file(.config)
+    let original = Data(#"{"env":{"OTHER":"keep"},"theme":"dark"}"#.utf8)
+    try original.write(to: file)
+    let fake = UUID().uuidString
+    let info = Summary(claude: "deepseek-official/deepseek-flash", total: 1, base: etherGateURL)
+    func update(_ sync: Bool) throws -> ResultInfo {
+      try tool.store.locked { try tool.apply(info, key: fake, exe: exe, syncing: sync) }
+    }
+    try require(try update(false).changed, "initial EtherGate settings")
+    let saved = try Data(contentsOf: file)
+    let doc = try JSONSerialization.jsonObject(with: saved) as? Object
+    let env = doc?["env"] as? Object
+    try require(env?["ANTHROPIC_BASE_URL"] as? String == "https://ethergate.cn/anthropic", "Messages URL")
+    try require(env?["OTHER"] as? String == "keep", "unmanaged settings")
+    try require(try tool.key(for: etherGateURL) == fake, "account URL binding")
+    try expectFailure { _ = try tool.key(for: "https://ethergate.cn/anthropic") }
+    let text = String(decoding: saved, as: UTF8.self)
+    try require(!text.contains(fake), "no plaintext key")
+    try require(try !update(true).changed, "stable EtherGate sync")
+    let edited = Data(text.replacingOccurrences(of: "ethergate.cn/anthropic", with: "example.org/other").utf8)
+    try edited.write(to: file)
+    try expectFailure { _ = try update(true) }
+    try require(try Data(contentsOf: file) == edited, "keep externally modified address")
+    try saved.write(to: file)
+    try tool.restore()
+    try require(try Data(contentsOf: file) == original, "restore original Claude settings")
+    print("EtherGate configuration, sync, conflict and restore passed")
+  }
   static func run() throws {
+    try require(Network.catalogQuery(base: etherGateURL, version: "") ==
+      URLQueryItem(name: "client_version", value: "0.0.0"), "EtherGate without Codex")
+    try require(Network.catalogQuery(base: etherGateURL, version: "0.178.0-alpha.5") ==
+      URLQueryItem(name: "client_version", value: "0.178.0-alpha.5"), "Codex CLI version")
+    for other in [baseURL, "https://ethergate.cn.example/v1", "https://ethergate.cn/custom/v1"] {
+      try require(Network.catalogQuery(base: other, version: "") ==
+        URLQueryItem(name: "format", value: "codex"), "unrelated catalog")
+      try require(try Claude.messagesBase(other) == String(other.dropLast(3)), "unrelated Messages")
+    }
+    try require(try Claude.messagesBase(etherGateURL) == "https://ethergate.cn/anthropic", "Messages")
+    let flash = "deepseek-official/deepseek-flash"
+    let row = ["id": flash]
+    try require(try Claude.etherGateModel(["data": [row]]) == flash, "Messages grant")
+    for invalid: Object in [["data": [["id": "deepseek/deepseek-flash"]]], ["data": [row, row]],
+                             ["data": [row], "error": [:]], ["data": [row], "success": false],
+                             ["data": [row], "success": "false"], ["data": [row, NSNull()]]] {
+      try expectFailure { _ = try Claude.etherGateModel(invalid) }
+    }
+    print("EtherGate catalog, Messages address and grant checks passed")
     let cases = try JSONDecoder().decode([[String?]].self,
       from: Data(contentsOf: URL(fileURLWithPath: "script/setup-cases.json")))
     for row in cases {
@@ -52,6 +103,7 @@ import Foundation
     )
     let fake = UUID().uuidString
     let exe = URL(fileURLWithPath: "/Applications/CPA.app/Contents/MacOS/CPA")
+    try checkEtherGateSettings(scratch, exe)
     let config = store.file(.config)
     func save(_ cat: Catalog, _ initial: Bool = false) throws -> ResultInfo {
       try store.locked { try store.apply(cat, key: initial ? fake : nil, exe: exe) }
