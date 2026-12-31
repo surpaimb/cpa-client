@@ -4,6 +4,8 @@
 
 Windows 和 macOS 支持 Codex 桌面端、Codex CLI、Claude Code 和 Hermes Agent。OpenCode、OpenClaw 和 Pi 为预览功能。
 
+**v0.2.13 更新**　修复 EtherGate 的 Codex 模型目录同步和 Claude Code 消息地址。查看 [EtherGate 接入说明](docs/provider-setup.md#ethergate)。
+
 **v0.2.12 工具预览**　[20 款工具对照表和 WorkBuddy 操作步骤](docs/tools-preview.md)。新增 14 项默认不勾选，可在「更多工具」里搜索。部分工具在本机配置文件中明文保存 Key，需要确认后才写入。详见[本版验证范围](docs/tools-preview.md#对照表)。
 
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
@@ -72,7 +74,7 @@ Windows 安装包未签名，macOS 应用使用本地临时签名，未经 Apple
 
 预设只提供地址，不附带 Key 或额度。可用工具和模型取决于服务商支持的协议、账号权限和本机版本。也可以选择「自定义」填写其他兼容网关的地址。添加预设不改变已有配置。切换地址会清空尚未保存的 Key 和本次勾选，仅允许复用同一地址的凭据。每个工具按自己已保存的地址和 Key 同步模型。
 
-**EtherGate 兼容性修复已合入源码，v0.2.12 安装包尚未包含。** 使用包含修复的版本时，选择 EtherGate，填写该平台的 Key，勾选 Codex 或 Claude Code。两个工具共用同一个服务商地址，客户端自动区分接口。未安装 Codex 时也能预先同步模型。Claude Code 需要 DeepSeek Flash 权限。详见[接入说明](docs/provider-setup.md#ethergate)。
+**使用 EtherGate（v0.2.13 起）**　选择 EtherGate，填写该平台的 Key，勾选 Codex 或 Claude Code。两个工具共用同一个服务商地址，客户端自动区分接口。未安装 Codex 时也能预先同步模型。Claude Code 需要 DeepSeek Flash 权限。详见[接入说明](docs/provider-setup.md#ethergate)。
 
 **只把 Claude Code 切到 88API，保留 Codex 使用 CPA**。选择 88API，填写该站点的 Key，只勾选 Claude Code，点「一键配置」并核对地址和工具名称。完成后重启 Claude Code。Codex 继续使用原配置。要撤销切换，点击 Claude Code 右侧的恢复图标，核对目标为 CPA 后确认。
 
