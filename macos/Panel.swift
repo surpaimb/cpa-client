@@ -14,6 +14,7 @@ struct Panel: View {
   private var green: Color { Color(red: 0.01, green: 0.46, blue: 0.40) }
   private var badge: Color { c.failed ? .orange : c.configured ? teal : .secondary }
   @State private var more = false
+  @State private var search = ""
   @State private var restoreSet = Set<Tool>()
   private var action: String {
     c.syncing ? "同步模型" : c.saved(c.address) && !c.key.isEmpty ? "更换 Key 并配置" : "一键配置"
@@ -125,19 +126,19 @@ struct Panel: View {
     } label: {
       HStack(spacing: 12) {
         if let file = Bundle.main.url(
-          forResource: t.code, withExtension: (t.extra == nil || t == .hermes) ? "png" : "svg", subdirectory: "tools"),
+          forResource: t.code, withExtension: (t.extra == nil || [.hermes,.workbuddy,.zcode].contains(t)) ? "png" : "svg", subdirectory: "tools"),
           let image = NSImage(contentsOf: file)
         {
           Image(nsImage: image).resizable().scaledToFit().frame(width: 30, height: 30)
             .background(
               RoundedRectangle(cornerRadius: 5).fill(
-                scheme == .dark && (t == .opencode || t == .pi) ? Color.white : Color.clear)
+                scheme == .dark && (t == .opencode || t == .pi || t.preview) ? Color.white : Color.clear)
             )
             .accessibilityHidden(true)
         }
         VStack(alignment: .leading, spacing: 1) {
           Text(t.rawValue).font(.system(size: 14, weight: .semibold))
-          Text(state).font(.caption).foregroundColor(c.issues[t] == nil ? teal : .orange).lineLimit(1)
+          Text((t.preview ? "预览 · " : "") + state).font(.caption).foregroundColor(c.issues[t] == nil ? teal : .orange).lineLimit(1)
         }
         Spacer()
         Image(systemName: chosen ? "checkmark.square.fill" : "square")
@@ -157,11 +158,12 @@ struct Panel: View {
             Label("安装 Codex", systemImage: "arrow.up.right.square").frame(height: 32)
           }.help("打开 OpenAI 官方安装指南")
         }
-        if visible.count < Tool.allCases.count {
+        if Tool.allCases.count > 6 {
           Button {
+            search = ""
             more.toggle()
           } label: {
-            Label(more ? "收起" : "更多工具", systemImage: "plus.circle").frame(height: 32)
+            Label(more ? "收起" : "更多工具", systemImage: more ? "minus.circle" : "plus.circle").frame(height: 32)
           }.buttonStyle(.plain).foregroundColor(teal)
         }
         Button {
@@ -171,9 +173,16 @@ struct Panel: View {
             Rectangle())
         }.buttonStyle(.plain).help("重新检测工具").accessibilityLabel("重新检测工具").disabled(c.busy)
       }.frame(height: 38)
-      let rows = more ? Tool.allCases : visible
+      if more {
+        TextField("搜索工具", text: $search).textFieldStyle(.roundedBorder)
+          .accessibilityLabel("搜索工具").padding(.bottom, 6)
+      }
+      let rows = more ? Tool.allCases.filter {
+        search.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(search) || $0.code.localizedCaseInsensitiveContains(search)
+      } : visible
       ScrollView {
         VStack(spacing: 0) {
+          if rows.isEmpty { Text("没有匹配的工具").foregroundColor(.secondary).padding(8) }
           ForEach(rows) { t in
             if t != rows.first { Divider() }
             HStack(spacing: 0) {
@@ -188,7 +197,7 @@ struct Panel: View {
             }
           }
         }
-      }.frame(height: min(CGFloat(rows.count) * 48, c.folded ? 166 : 108))
+      }.frame(height: min(CGFloat(max(1, rows.count)) * 48, c.folded ? 144 : 96))
         .clipShape(RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.secondary.opacity(0.28)))
       Button {
@@ -282,6 +291,9 @@ struct Panel: View {
       } message: {
         Text(c.targets.map(\.rawValue).joined(separator: "、") + " 的请求将发往 " + c.address
           + "。配置前自动备份，其他工具不变。"
+          + (c.targets.contains(where: { $0.preview }) ? "预览工具会在本机配置文件中明文保存 Key。请勿分享。部分工具需重启后在应用内选择 CPA 模型。" : "")
+          + (c.targets.contains(.desktop) ? "Claude Desktop 请切换到第三方模式。" : "")
+          + (c.targets.contains(.dsh) ? "仅配置 DeepSeek Harness 桌面档案。" : "")
           + (c.targets.contains(.hermes) ? "Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。" : ""))
       }
       .onChange(of: switchPrompt) { _ in c.inspecting = switchPrompt }
@@ -289,15 +301,19 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 16) {
           Text("恢复原配置？").font(.title2.bold())
           Text("恢复到上一次切换前的配置。未切换过的工具将恢复到接入前，其他工具保持不变。").foregroundStyle(.secondary)
-          ForEach(c.installed) { t in
-            Toggle(
-              t.rawValue + " → " + (c.history[t]?.last.map(Gateway.label) ?? "接入前"),
-              isOn: Binding(
-                get: { restoreSet.contains(t) },
-                set: { value in
-                  if value { restoreSet.insert(t) } else { restoreSet.remove(t) }
-                }))
-          }
+          ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+              ForEach(c.installed) { t in
+                Toggle(
+                  t.rawValue + " → " + (c.history[t]?.last.map(Gateway.label) ?? "接入前"),
+                  isOn: Binding(
+                    get: { restoreSet.contains(t) },
+                    set: { value in
+                      if value { restoreSet.insert(t) } else { restoreSet.remove(t) }
+                    }))
+              }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+          }.frame(height: min(230, CGFloat(c.installed.count) * 34))
           HStack {
             Spacer()
             Button("取消") { confirm = false }.keyboardShortcut(.cancelAction)
@@ -334,7 +350,7 @@ struct Panel: View {
                     HStack {
                       Text(name).font(.system(.body, design: .monospaced))
                       Spacer()
-                      if name == item.model { Text("默认").foregroundColor(teal) }
+                      if name == item.model && !t.preview { Text("默认").foregroundColor(teal) }
                     }.padding(.vertical, 6)
                   }
                 }

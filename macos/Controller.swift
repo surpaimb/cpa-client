@@ -7,7 +7,43 @@ enum Tool: String, CaseIterable, Identifiable {
   case opencode = "OpenCode"
   case openclaw = "OpenClaw"
   case pi = "Pi"
-  var code: String { self == .claude ? "claude" : self == .hermes ? "hermes" : rawValue.lowercased() }
+  case desktop = "Claude Desktop"
+  case gemini = "Gemini CLI"
+  case grok = "Grok Build"
+  case mcode = "MiniMax Code"
+  case kimi = "Kimi Code"
+  case dsh = "DeepSeek Harness"
+  case agy = "Antigravity"
+  case omp = "Oh My Pi"
+  case copilot = "GitHub Copilot CLI"
+  case workbuddy = "WorkBuddy"
+  case codebuddy = "WorkBuddy Code"
+  case zcode = "ZCode"
+  case qoder = "Qoder CLI"
+  case stepcode = "Step Code"
+  var code: String {
+    switch self {
+    case .claude: return "claude"
+    case .hermes: return "hermes"
+    case .desktop: return "desktop"
+    case .gemini: return "gemini"
+    case .grok: return "grok"
+    case .mcode: return "mcode"
+    case .kimi: return "kimi"
+    case .dsh: return "dsh"
+    case .agy: return "agy"
+    case .omp: return "omp"
+    case .copilot: return "copilot"
+    case .workbuddy: return "workbuddy"
+    case .codebuddy: return "codebuddy"
+    case .zcode: return "zcode"
+    case .qoder: return "qoder"
+    case .stepcode: return "stepcode"
+    default: return rawValue.lowercased()
+    }
+  }
+  var preview: Bool { extra?.preview == true }
+  var requiresKeyFile: Bool { self == .hermes || preview }
   var extra: Extra? { Extra(rawValue: code) }
   var id: String { rawValue }
 }
@@ -153,6 +189,7 @@ extension Tool {
     if checking { return "正在验证…" }
     if !previews.isEmpty { return "已连接 " + provider }
     if !key.isEmpty { return selected.isEmpty ? "请勾选工具" : "验证未通过" }
+    if chosen.contains(where: { $0.requiresKeyFile }) { return "所选工具会在本机明文保存 Key" }
     return "由 Mac 登录钥匙串保护"
   }
   func checkTools() {
@@ -160,7 +197,7 @@ extension Tool {
     if Engine.installed { found.insert(.codex) }
     if Claude.detected { found.insert(.claude) }
     for t in Tool.allCases where t.extra?.detected == true { found.insert(t) }
-    if !ready { selected = found.subtracting([.hermes]) }
+    if !ready { selected = found.filter { !$0.requiresKeyFile } }
     detected = found
   }
   func start() {
@@ -225,7 +262,7 @@ extension Tool {
           if tool == targets.first { try await Task.sleep(nanoseconds: 450_000_000) }
           let preview: Summary
           if tool.extra != nil {
-            preview = try await ToolStore.verify(token, base: url)
+            preview = try await ToolStore.verify(token, base: url, tool: tool.extra)
           } else if tool == .codex {
             preview = Summary(try await Network.fetch(token, base: url, checkEngine: false))
           } else {
@@ -246,7 +283,7 @@ extension Tool {
   }
   var targets: [Tool] { current && !additions.isEmpty ? additions : chosen }
   var needsConfirmation: Bool {
-    (targets.contains(.hermes) && (summaries[.hermes] == nil || !key.isEmpty)) ||
+    targets.contains { $0.requiresKeyFile && (summaries[$0] == nil || !key.isEmpty) } ||
       targets.contains { summaries[$0] != nil && url($0) != address } ||
       (address != baseURL && !key.isEmpty && !saved(address))
   }

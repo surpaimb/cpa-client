@@ -557,3 +557,29 @@ test("switching while verifying ignores stale results and clears the draft", asy
   expect(screen.queryByText("已连接 CPA")).toBeNull();
   expect(api.apply).not.toHaveBeenCalled();
 });
+
+test("20 tools: search, distinguish both Buddy editions and configure only the checked one", async () => {
+  const u = userEvent.setup();
+  vi.mocked(api.status).mockResolvedValueOnce({configured: true, detected: true, summary: catalog, warning: null});
+  vi.mocked(api.toolStatus).mockImplementation(async (tool) => ({
+    configured: false, detected: tool === "workbuddy", summary: null, warning: null,
+  }));
+  render(<App />);
+  const wb = await screen.findByRole("checkbox", { name: "WorkBuddy" });
+  expect(wb).not.toBeChecked();
+  await u.click(screen.getByText("更多工具"));
+  expect(document.querySelectorAll(".tool-row").length).toBe(20);
+  const search = screen.getByRole("searchbox", {name: "搜索工具"});
+  await u.type(search, "BuDDy");
+  expect(document.querySelectorAll(".tool-row").length).toBe(2);
+  await u.click(screen.getByRole("checkbox", { name: "WorkBuddy" }));
+  expect(screen.getByRole("checkbox", {name:"WorkBuddy Code"})).not.toBeChecked();
+  await u.click(screen.getByText("收起"));
+  await u.click(screen.getByText("一键配置"));
+  await screen.findByText(/明文保存 Key/);
+  expect(api.toolApply).not.toHaveBeenCalled();
+  await u.click(screen.getByText("确认配置"));
+  await waitFor(() => expect(api.toolApply).toHaveBeenCalledTimes(1));
+  expect(api.toolApply).toHaveBeenCalledWith("workbuddy", null, catalog.api_url);
+  expect(api.apply).not.toHaveBeenCalled();
+});

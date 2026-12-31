@@ -168,11 +168,28 @@ struct Store {
   func file(_ slot: Slot) -> URL {
     switch slot {
     case .config:
-      let names = ["claude":"settings.json", "opencode":"opencode.json", "openclaw":"openclaw.json", "pi":"models.json", "hermes":"config.yaml"]
+      let names = ["claude":"settings.json", "opencode":"opencode.json", "openclaw":"openclaw.json", "pi":"models.json", "hermes":"config.yaml",
+        "desktop": "7beb9ff6-2b65-4cf1-93ed-b72a6289b133.json",
+        "gemini": "settings.json",
+        "grok": "config.toml",
+        "mcode": "config.yaml",
+        "kimi": "config.toml",
+        "dsh": "profiles/desktop/cordis.patch.yml",
+        "agy": "config.json",
+        "omp": "models.yml",
+        "copilot": "providers.json",
+        "workbuddy": "models.json",
+        "codebuddy": "models.json",
+        "zcode": "provider_config.json",
+        "qoder": "settings.json",
+        "stepcode": "models.json",
+      ]
       let key = String(id.prefix(while: { $0 != "-" }))
       return home.appendingPathComponent(names[key] ?? "config.toml")
     case .companion:
-      if id.hasPrefix("hermes-") { return home.appendingPathComponent(".env") }
+      if id.hasPrefix("desktop-") { return home.appendingPathComponent("_meta.json") }
+      if id.hasPrefix("dsh-") { return home.appendingPathComponent(".credentials.yaml") }
+      if id.hasPrefix("hermes-") || id.hasPrefix("gemini-") { return home.appendingPathComponent(".env") }
       return home.appendingPathComponent(id.hasPrefix("opencode-") ? "plugins/aishui-cpa.js" : "settings.json")
     case .models: return folder.appendingPathComponent("models.json")
     case .gateways: return folder.appendingPathComponent("gateways.aes")

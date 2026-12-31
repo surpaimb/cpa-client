@@ -109,8 +109,8 @@ fn claude_restore() -> R<()> { crate::claude::restore(&Paths::claude()?) }
 #[tauri::command]
 fn tool_status(tool:crate::tools::Tool)->R<Status> {crate::tools::info(tool)}
 #[tauri::command]
-async fn tool_verify(key:SecretString,api_url:String)->R<Summary>{
-    crate::tools::verify(&key,&api_url).await
+async fn tool_verify(tool:crate::tools::Tool,key:SecretString,api_url:String)->R<Summary>{
+    crate::tools::verify(tool,&key,&api_url).await
 }
 #[tauri::command]
 async fn tool_apply(tool:crate::tools::Tool,key:Option<SecretString>,api_url:String)->R<Summary>{

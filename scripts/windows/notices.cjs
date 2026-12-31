@@ -12,6 +12,8 @@ function store(group,src){
  texts.get(text).add(group);
 }
 store("libyaml 0.2.5","third_party/libyaml/License");
+store("nlohmann/json 3.12.0","third_party/nlohmann/LICENSE.MIT");
+store("toml++ 3.4.0","macos/vendor/tomlplusplus-LICENSE");
 store("CC Switch","third_party/cc-switch/LICENSE");
 const rust=fs.readFileSync("Cargo.lock","utf8").split("[[package]]").filter(x=>x.includes('source = "registry+')).map(x=>"cargo:"+x.match(/name = "([^"]+)"/)[1]+"@"+x.match(/version = "([^"]+)"/)[1]);
 for(const dep of rust)if(!found.has(dep)){throw new Error("No published notices for "+dep)}

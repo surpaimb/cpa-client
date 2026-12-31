@@ -4,11 +4,14 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=../native");
         println!("cargo:rerun-if-changed=../third_party/libyaml");
+        println!("cargo:rerun-if-changed=../third_party/nlohmann");
+        println!("cargo:rerun-if-changed=../macos/vendor");
         let mut cpp = cc::Build::new();
         cpp.cpp(true)
             .include("../third_party/libyaml")
             .define("YAML_DECLARE_STATIC", None)
-            .file("../native/hermes.cpp");
+            .file("../native/hermes.cpp")
+            .file("../native/providers.cpp");
         let compiler = cpp.get_compiler();
         if compiler.is_like_msvc() {
             cpp.flag("/std:c++17").flag("/EHsc");

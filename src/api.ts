@@ -20,9 +20,10 @@ export const claudeApply = (key: string | null, apiUrl: string) =>
   invoke<Summary>("claude_apply", { key, apiUrl });
 export const claudeSync = () => invoke<Summary>("claude_sync");
 export const claudeRestore = () => invoke<void>("claude_restore");
-export type Extra = "opencode" | "openclaw" | "pi" | "hermes";
+export type Extra = "opencode" | "openclaw" | "pi" | "hermes"
+  | "desktop" | "gemini" | "grok" | "mcode" | "kimi" | "dsh" | "agy" | "omp" | "copilot" | "workbuddy" | "codebuddy" | "zcode" | "qoder" | "stepcode";
 export const toolStatus = (tool: Extra) => invoke<Status>("tool_status", { tool });
-export const toolVerify = (key: string, apiUrl: string) => invoke<Summary>("tool_verify", { key, apiUrl });
+export const toolVerify = (tool: Extra, key: string, apiUrl: string) => invoke<Summary>("tool_verify", { tool, key, apiUrl });
 export const toolApply = (tool: Extra, key: string | null, apiUrl: string) =>
   invoke<Summary>("tool_apply", { tool, key, apiUrl });
 export const toolSync = (tool: Extra) => invoke<Summary>("tool_sync", { tool });

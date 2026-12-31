@@ -160,3 +160,20 @@ main:not(:has(.connection)) .tool-list{max-height:clamp(110px,calc(100vh - 502px
 @media(max-height:620px){main,main:has(.connection){padding-top:10px}header{margin-bottom:10px}.message{padding:5px 0;min-height:34px}}
 
 .batch-count{font-weight:500;font-size:.9em}
+
+.tool-search{width:100%;padding:7px 12px;font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:9px;margin:0 0 6px}
+.tool-search:focus-visible{outline:2px solid var(--main)}
+.tool-list>p{text-align:center;font-size:13px}
+@media(prefers-color-scheme:dark){.tool-icon:is(.grok,.copilot,.codebuddy,.omp,.kimi){background:white;border-radius:5px}}
+.tools-head:has(+.tool-search){margin-bottom:3px}
+.tool-search+.tool-list{margin-top:0}
+@media(max-height:680px){
+  main:has(.tool-search):not(:has(.connection)){padding-top:8px;padding-bottom:5px}
+  main:has(.tool-search) header{margin-bottom:7px}
+  main:has(.tool-search) .gateway{margin-bottom:4px}
+  main:has(.tool-search) .hint{margin:4px 0 8px}
+  main:has(.tool-search) .catalog{margin:1px 0 4px}
+  main:has(.tool-search) .message{padding:5px 0;min-height:34px}
+  main:has(.tool-search) footer{padding-top:5px}
+  .tool-search{height:32px;padding:4px 10px}
+}

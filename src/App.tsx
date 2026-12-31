@@ -20,6 +20,7 @@ const shapes = {
   latest: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M7.5 12.4l3 3 6-6.5",
   upgrade: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 16.5v-9m-4 4 4-4 4 4",
   warning: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 7v6m0 4v-.5",
+  less: "M8 12h8M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
   more: "M12 8v8m-4-4h8M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
   down: "m6 9 6 6 6-6",
   settings:
@@ -154,9 +155,42 @@ function GatewayPicker({ base, disabled, choose }: {
 const msg = (e: unknown) => (typeof e === "string" ? e : "无法完成操作，请重试");
 const time = (secs: number) =>
   new Date(secs * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const tools = ["codex", "claude", "hermes", "opencode", "openclaw", "pi"] as const;
+const previews = [
+  "desktop",
+  "gemini",
+  "grok",
+  "mcode",
+  "kimi",
+  "dsh",
+  "agy",
+  "omp",
+  "copilot",
+  "workbuddy",
+  "codebuddy",
+  "zcode",
+  "qoder",
+  "stepcode",
+] as const;
+const tools = ["codex", "claude", "hermes", "opencode", "openclaw", "pi", ...previews] as const;
+const isPreview = (t: Tool) => previews.some((x) => x === t);
+const writesKey = (t: Tool) => t === "hermes" || isPreview(t);
 type Tool = (typeof tools)[number];
-const name = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", openclaw: "OpenClaw", pi: "Pi", hermes: "Hermes Agent" };
+const name = { codex: "Codex", claude: "Claude Code", opencode: "OpenCode", openclaw: "OpenClaw", pi: "Pi", hermes: "Hermes Agent",
+  desktop: "Claude Desktop",
+  gemini: "Gemini CLI",
+  grok: "Grok Build",
+  mcode: "MiniMax Code",
+  kimi: "Kimi Code",
+  dsh: "DeepSeek Harness",
+  agy: "Antigravity",
+  omp: "Oh My Pi",
+  copilot: "GitHub Copilot CLI",
+  workbuddy: "WorkBuddy",
+  codebuddy: "WorkBuddy Code",
+  zcode: "ZCode",
+  qoder: "Qoder CLI",
+  stepcode: "Step Code",
+};
 const byTool = <V,>(fn: (t: Tool, i: number) => V) =>
   Object.fromEntries(tools.map((t, i) => [t, fn(t, i)])) as Record<Tool, V>;
 const statusOf = (t: Tool) =>
@@ -178,6 +212,7 @@ export default function App() {
   const [connected, setConnected] = useState(none);
   const [expanded, setExpanded] = useState(false);
   const [more, setMore] = useState(false);
+  const [search, setSearch] = useState("");
   const [verified, setVerified] = useState<Partial<Record<Tool, Summary>>>({});
   const [issues, setIssues] = useState<Partial<Record<Tool, string>>>({});
   const [restoreSet, setRestoreSet] = useState(none);
@@ -226,7 +261,8 @@ export default function App() {
       selected[t] ||
       (t === "codex" && !tools.some((k) => states[k].detected || states[k].configured)),
   );
-  const showAll = more || visible.length === tools.length;
+  const rows = more ? tools.filter((t) =>
+    (name[t] + " " + t).toLowerCase().includes(search.trim().toLowerCase())) : visible;
   const focusError = tools
     .map((t) =>
       issues[t] ? (t === "codex" && !states.claude.detected ? "" : name[t] + " · ") + issues[t] : "",
@@ -351,7 +387,7 @@ export default function App() {
       });
       setStates(next);
       setBase(savedBase(next));
-      setSelected(tools.some((t) => next[t].configured) ? { ...none } : byTool((t) => t !== "hermes" && next[t].detected));
+      setSelected(tools.some((t) => next[t].configured) ? { ...none } : byTool((t) => !writesKey(t) && next[t].detected));
       setIssues(byTool((t) => next[t].warning ?? ""));
       if (suggested) {
         setDraft(suggested);
@@ -408,7 +444,7 @@ export default function App() {
             ? api.verify(token, base)
             : t === "claude"
               ? api.claudeVerify(token, base)
-              : (shared ??= api.toolVerify(token, base)),
+              : isPreview(t) ? api.toolVerify(t, token, base) : (shared ??= api.toolVerify(t, token, base)),
         ),
       );
       if (!live) return;
@@ -436,12 +472,15 @@ export default function App() {
     setAction("detect");
     setMessage("");
     try {
-      const list = await Promise.all(
+      const result = await Promise.allSettled(
         tools.map(async (t) => (t === "codex" ? api.detectCodex() : (await statusOf(t)).detected)),
       );
+      const list = result.map((item, i) => item.status === "fulfilled" ? item.value : states[tools[i]].detected);
+      const failed = tools.filter((_, i) => result[i].status === "rejected");
+      if (failed.length) setMessage("检测失败 · " + failed.map((t) => name[t]).join("、"));
       setStates((prev) => byTool((t, i) => ({ ...prev[t], detected: list[i] })));
-      setSelected((prev) => byTool((t, i) => prev[t] || (!configured && list[i])));
-      if (!list.some(Boolean)) setMessage("未检测到 Codex，安装后请重新检测。");
+      setSelected((prev) => byTool((t, i) => prev[t] || (!configured && !writesKey(t) && list[i])));
+      if (!failed.length && !list.some(Boolean)) setMessage("未检测到 Codex，安装后请重新检测。");
     } catch (e) {
       setError(msg(e));
     } finally {
@@ -462,7 +501,7 @@ export default function App() {
   const batch = adding ? additions : chosen;
   function submit() {
     if (!ready) return;
-    if ((batch.includes("hermes") && (!states.hermes.configured || token)) || switching || (token && base !== defaultURL && !saved)) setPanel("switch");
+    if (batch.some((t) => writesKey(t) && (!states[t].configured || token)) || switching || (token && base !== defaultURL && !saved)) setPanel("switch");
     else void run();
   }
   async function run(restore = false) {
@@ -713,7 +752,7 @@ export default function App() {
                     : verifiedAny
                       ? "已连接 " + provider
                       : "验证未通过"
-                : "仅保存在此 Windows 账户下"}
+                : chosen.some(writesKey) ? "所选工具会在本机明文保存 Key" : "仅保存在此 Windows 账户下"}
             </div>
           </>
         )}
@@ -729,9 +768,9 @@ export default function App() {
               安装 Codex
             </button>
           )}
-          {visible.length < tools.length && (
-            <button type="button" aria-expanded={more} onClick={() => setMore(!more)}>
-              <Icon name="more" />
+          {tools.length > 6 && (
+            <button type="button" aria-expanded={more} onClick={() => { setSearch(""); setMore(!more); }}>
+              <Icon name={more ? "less" : "more"} />
               {more ? "收起" : "更多工具"}
             </button>
           )}
@@ -745,19 +784,22 @@ export default function App() {
             <Icon name="refresh" />
           </button>
         </div>
+        {more && <input type="search" className="tool-search" aria-label="搜索工具" placeholder="搜索工具"
+          value={search} onChange={(e) => setSearch(e.target.value)} />}
         <div className="tool-list">
-          {(showAll ? tools : visible).map((t) => (
+          {!rows.length && <p role="status">没有匹配的工具</p>}
+          {rows.map((t) => (
             <div key={t} className="tool-row">
             <label className={"tool" + (selected[t] ? " selected" : "")}>
               <img
                 className={"tool-icon " + t}
                 alt=""
-                src={"/tools/" + t + (t === "codex" || t === "claude" || t === "hermes" ? ".png" : ".svg")}
+                src={"/tools/" + t + (["codex","claude","hermes","workbuddy","zcode"].includes(t) ? ".png" : ".svg")}
               />
               <span className="tool-detail">
               <b>{name[t]}</b>
               <em title={states[t].summary?.api_url} className={issues[t] ? "error" : ""}>
-                {!loaded
+                {isPreview(t) && "预览 · "}{!loaded
                   ? "检测中"
                   : issues[t]
                     ? "需检查"
@@ -854,6 +896,9 @@ export default function App() {
           <div className="preferences">
             <strong className="setup-address">{base}</strong>
             <p>{batch.map((t) => name[t]).join("、")} 的请求将发往此地址。配置前自动备份，其他工具保持不变。</p>
+            {batch.some(isPreview) && <p>预览工具会在本机配置文件中明文保存 Key。请勿分享。部分工具需重启后在应用内选择 CPA 模型。</p>}
+            {batch.includes("desktop") && <p>Claude Desktop 请切换到第三方模式。</p>}
+            {batch.includes("dsh") && <p>仅配置 DeepSeek Harness 桌面档案。</p>}
             {batch.includes("hermes") && <p>Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。</p>}
             <div className="choices">
               <button autoFocus onClick={() => setPanel(null)}>取消</button>
@@ -956,7 +1001,7 @@ export default function App() {
                     {s.models.map((id) => (
                       <div key={id}>
                         {id}
-                        {id === s.model && <em>默认</em>}
+                        {!isPreview(t) && id === s.model && <em>默认</em>}
                       </div>
                     ))}
                   </li>
@@ -967,6 +1012,9 @@ export default function App() {
         ) : (
           <>
             <p>恢复到上一次切换前的配置。未切换过的工具将恢复到接入前，其他工具保持不变。</p>
+            {batch.some(isPreview) && <p>预览工具会在本机配置文件中明文保存 Key。请勿分享。部分工具需重启后在应用内选择 CPA 模型。</p>}
+            {batch.includes("desktop") && <p>Claude Desktop 请切换到第三方模式。</p>}
+            {batch.includes("dsh") && <p>仅配置 DeepSeek Harness 桌面档案。</p>}
             {batch.includes("hermes") && <p>Hermes Agent 会从本机 .env 明文读取 Key。请勿分享此文件，配置后请新建会话。</p>}
             {installed.map((t) => (
               <label key={t} className="restore-tool">

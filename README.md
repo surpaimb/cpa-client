@@ -4,6 +4,8 @@
 
 Windows 和 macOS 支持 Codex 桌面端、Codex CLI、Claude Code 和 Hermes Agent。OpenCode、OpenClaw 和 Pi 为预览功能。
 
+**开发版工具预览**　[20 款工具对照表和 WorkBuddy 操作步骤](docs/tools-preview.md)。新增 14 项默认不勾选，可在「更多工具」里搜索。部分工具在本机配置文件中明文保存 Key，需要确认后才写入。官网已发布版本请以对应标签为准。
+
 **Key 从哪里来？** 请在你使用的网关控制台创建客户端 Key，或联系该网关管理员。安装包不提供模型额度。使用其他服务时，请先选择对应的服务商或填写自定义地址，再输入该服务商的 Key。
 
 [下载客户端](https://cpa.aishui.ren/) · [图文教程](#图文教程) · [添加 Claude Code](#把-claude-code-加入现有配置) · [接入 Hermes](#接入-hermes-agent) · [恢复原配置](#同步与恢复) · [站长接入指南](docs/provider-setup.md) · [合作生态](https://cpa.aishui.ren/partners/) · [申请合作](https://cpa.aishui.ren/partners/#apply)

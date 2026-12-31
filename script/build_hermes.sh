@@ -8,4 +8,5 @@ for unit in api parser reader scanner; do
   xcrun clang "${opts[@]}" -DHAVE_CONFIG_H=1 -c "third_party/libyaml/$unit.c" -o "$out/$unit.o"
 done
 xcrun clang++ "${opts[@]}" -std=c++17 -c native/hermes.cpp -o "$out/hermes.o"
+xcrun clang++ "${opts[@]}" -std=c++17 -Wno-deprecated-literal-operator -c native/providers.cpp -o "$out/providers.o"
 xcrun libtool -static -o "build/hermes-$arch.a" "$out"/*.o

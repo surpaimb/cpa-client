@@ -27,8 +27,23 @@ pub enum Tool {
     OpenClaw,
     Pi,
     Hermes,
+    Desktop,
+    Gemini,
+    Grok,
+    Mcode,
+    Kimi,
+    Dsh,
+    Agy,
+    Omp,
+    Copilot,
+    Workbuddy,
+    Codebuddy,
+    Zcode,
+    Qoder,
+    Stepcode,
 }
-pub const TOOLS: [Tool; 4] = [Tool::OpenCode, Tool::OpenClaw, Tool::Pi, Tool::Hermes];
+pub const TOOLS: [Tool; 18] = [Tool::OpenCode, Tool::OpenClaw, Tool::Pi, Tool::Hermes,
+    Tool::Desktop, Tool::Gemini, Tool::Grok, Tool::Mcode, Tool::Kimi, Tool::Dsh, Tool::Agy, Tool::Omp, Tool::Copilot, Tool::Workbuddy, Tool::Codebuddy, Tool::Zcode, Tool::Qoder, Tool::Stepcode];
 
 fn dir(name: &str) -> Option<PathBuf> {
     env::var_os(name)
@@ -42,6 +57,20 @@ impl Tool {
             Self::OpenClaw => "openclaw",
             Self::Pi => "pi",
             Self::Hermes => "hermes",
+            Self::Desktop => "desktop",
+            Self::Gemini => "gemini",
+            Self::Grok => "grok",
+            Self::Mcode => "mcode",
+            Self::Kimi => "kimi",
+            Self::Dsh => "dsh",
+            Self::Agy => "agy",
+            Self::Omp => "omp",
+            Self::Copilot => "copilot",
+            Self::Workbuddy => "workbuddy",
+            Self::Codebuddy => "codebuddy",
+            Self::Zcode => "zcode",
+            Self::Qoder => "qoder",
+            Self::Stepcode => "stepcode",
         }
     }
     fn paths(self) -> R<Paths> {
@@ -61,6 +90,25 @@ impl Tool {
                 if dir("HERMES_DATA_DIR_SUFFIX").is_some() { return Err(HERMES_FORMAT.into()); }
                 dir("HERMES_HOME").unwrap_or(dirs::data_local_dir().ok_or(IO)?.join("hermes"))
             }
+            Self::Desktop => dirs::data_local_dir().ok_or(IO)?.join("Claude-3p/configLibrary"),
+            Self::Gemini => h.join(".gemini"),
+            Self::Grok => dir("GROK_HOME").unwrap_or_else(|| h.join(".grok")),
+            Self::Mcode => dir("MINIMAX_DATA_DIR").unwrap_or_else(|| h.join(".minimax")),
+            Self::Kimi => dir("KIMI_CODE_HOME").unwrap_or_else(|| h.join(".kimi-code")),
+            Self::Dsh => dir("DSH_HOME").unwrap_or_else(|| h.join(".dsh")),
+            Self::Agy => h.join(".gemini/config"),
+            Self::Omp => h.join(".omp/agent"),
+            Self::Copilot => dir("COPILOT_HOME").unwrap_or_else(|| h.join(".copilot")),
+            Self::Workbuddy => dir("WORKBUDDY_CONFIG_DIR").unwrap_or_else(|| h.join(".workbuddy")),
+            Self::Codebuddy => dir("CODEBUDDY_CONFIG_DIR").unwrap_or_else(|| h.join(".codebuddy")),
+            Self::Zcode => h.join(".zcode/v2"),
+            Self::Qoder => {
+                let global = h.join(".qoder");
+                let cn = h.join(".qoder-cn");
+                if global.exists() && cn.exists() { return Err("检测到两个 Qoder 版本，已保留两份配置".into()); }
+                if cn.exists() || (!global.exists() && self.has_cli("qodercn")) { cn } else { global }
+            },
+            Self::Stepcode => h.join(".stepcode"),
             Self::Pi => dir("PI_CODING_AGENT_DIR").unwrap_or_else(|| h.join(".pi/agent")),
         };
         let base = dirs::data_local_dir().ok_or(IO)?.join("AishuiCPA/profiles");
@@ -73,11 +121,50 @@ impl Tool {
         check_path(&p.dir)?;
         Ok(p)
     }
+    fn preview(self) -> bool {
+        !matches!(self, Self::OpenCode | Self::Pi | Self::Hermes | Self::OpenClaw)
+    }
+    fn paired(self) -> bool {
+        matches!(self, Self::OpenCode | Self::Pi | Self::Hermes | Self::Desktop | Self::Gemini | Self::Dsh)
+    }
     fn detected(self) -> bool {
         if self == Self::Hermes && dirs::data_local_dir()
             .is_some_and(|d| d.join("hermes/bin/hermes.exe").is_file()) {
             return true;
         }
+        let app = match self {
+            Self::Desktop => Some("Claude"),
+            Self::Workbuddy => Some("WorkBuddy"),
+            Self::Zcode => Some("ZCode"),
+            Self::Agy => Some("Antigravity"),
+            Self::Dsh => Some("DeepSeek Harness"),
+            _ => None,
+        };
+        if let Some(app) = app {
+            if [dir("ProgramFiles"), dir("ProgramFiles(x86)"), dirs::data_local_dir(),
+                dirs::data_local_dir().map(|p|p.join("Programs"))]
+                .into_iter().flatten().any(|p| p.join(app).join(format!("{app}.exe")).is_file()) {
+                return true;
+            }
+            if self == Self::Desktop {
+                return dirs::data_local_dir().is_some_and(|p|p.join("Claude").is_dir() ||
+                    p.join("Microsoft/WindowsApps/Claude.exe").is_file());
+            }
+            if self == Self::Workbuddy {
+                return dirs::home_dir().is_some_and(|p| p.join(".workbuddy/models.json").is_file());
+            }
+        }
+        match self {
+            Self::Codebuddy => self.has_cli("codebuddy") || self.has_cli("cbc"),
+            Self::Qoder => self.has_cli("qoder") || self.has_cli("qodercn"),
+            Self::Mcode => self.has_cli("mcode") || self.has_cli("minimax"),
+            Self::Agy => self.has_cli("agy") || self.has_cli("antigravity"),
+            Self::Kimi => self.has_cli("kimi") || self.has_cli("kimi-code"),
+            Self::Stepcode => self.has_cli("step") || self.has_cli("stepcode"),
+            _ => self.has_cli(self.name()),
+        }
+    }
+    fn has_cli(self, name: &str) -> bool {
         env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .chain(dirs::home_dir().map(|h| h.join(".local/bin")))
             .chain(dirs::data_dir().map(|h| h.join("npm")))
@@ -85,7 +172,7 @@ impl Tool {
             .any(|d| {
                 ["exe", "cmd", "bat", "ps1"]
                     .iter()
-                    .any(|ext| d.join(format!("{}.{ext}", self.name())).is_file())
+                    .any(|ext| d.join(format!("{name}.{ext}")).is_file())
             })
     }
     // Only these paths belong to CPA. Defaults may already exist and are backed up.
@@ -98,7 +185,7 @@ impl Tool {
                 "/agents/defaults/model",
             ],
             Self::Pi => &["/providers/aishui-cpa"],
-            Self::Hermes => &[], // Whole-file ownership checks below for YAML and .env.
+            _ => &[], // Whole-file snapshot.
         }
     }
 }
@@ -175,6 +262,18 @@ fn section<'a>(v: &'a mut Value, k: &str) -> R<&'a mut Value> {
 
 impl Files {
     fn get(t: Tool, p: &Paths) -> R<Self> {
+        let overrides: &[&str] = match t {
+            Tool::Copilot => &["COPILOT_PROVIDERS_CONFIG","COPILOT_PROVIDER_BASE_URL"],
+            Tool::Omp => &["OMP_PROFILE","PI_PROFILE","PI_CONFIG_DIR","OMP_AGENT_DIR","PI_CODING_AGENT_DIR"],
+            Tool::Stepcode => &["STEPCODE_CONFIG_DIR","STEP_CODING_AGENT_DIR"],
+            Tool::Dsh => &["CPA_DSH_API_KEY"],
+            Tool::Mcode => &["MAVIS_DATA_DIR"],
+            _ => &[],
+        };
+        if t.preview() && (overrides.iter().any(|var|dir(var).is_some()) ||
+            PathBuf::from(format!("{}.lock",p.config().display())).exists()) {
+            return Err("检测到自定义目录、凭据覆盖或文件锁，已保留原配置".into());
+        }
         if t == Tool::Hermes && text(&p.home.join("active_profile"))?
             .is_some_and(|v| !matches!(v.trim(), "" | "default")) {
             return Err(HERMES_FORMAT.into());
@@ -189,7 +288,7 @@ impl Files {
         }
         Ok(Self {
             config: text(&p.config())?,
-            companion: if t == Tool::OpenClaw {
+            companion: if !t.paired() {
                 None
             } else {
                 text(&p.companion())?
@@ -197,7 +296,7 @@ impl Files {
         })
     }
     fn validate(&self, t: Tool, prior: Option<&Record>) -> R<()> {
-        if t == Tool::Hermes {
+        if t == Tool::Hermes || t.preview() {
             if prior.is_some_and(|pr| *self != pr.installed) { return Err(CONFLICT.into()); }
             return Ok(());
         }
@@ -255,7 +354,6 @@ impl Files {
             .collect::<Vec<_>>();
         let mut doc = parse(&self.config)?;
         let companion = match t {
-            Tool::Hermes => return Err(BAD.into()),
             Tool::OpenCode => {
                 let rows = s
                     .models
@@ -303,6 +401,7 @@ impl Files {
                 prefs["defaultModel"] = json!(s.model);
                 Some(pretty(&prefs)?)
             }
+            _ => return Err(BAD.into()),
         };
         Ok(Self {
             config: Some(pretty(&doc)?),
@@ -310,7 +409,7 @@ impl Files {
         })
     }
     fn restore(&self, t: Tool, original: &Files) -> R<Files> {
-        if t == Tool::Hermes { return Ok(original.clone()); }
+        if t == Tool::Hermes || t.preview() { return Ok(original.clone()); }
         let mut config = undo(&self.config, &original.config, t.fields())?;
         if t == Tool::OpenClaw && parse(&original.config)?.get("models").is_none() {
             let mut v = parse(&config)?;
@@ -348,7 +447,7 @@ impl Files {
             self.config.as_deref().map(str::as_bytes),
             next.config.as_deref().map(str::as_bytes),
         )];
-        if t != Tool::OpenClaw {
+        if t.paired() {
             parts.push((
                 Target::Companion,
                 self.companion.as_deref().map(str::as_bytes),
@@ -416,7 +515,7 @@ fn credential(t: Tool, tag: &str) -> R<SecretString> {
 }
 pub fn auth(name: &str, tag: &str) -> R<()> {
     use std::io::{self, Read, Write};
-    let t = TOOLS.into_iter().find(|t| t.name() == name && *t != Tool::Hermes).ok_or(BAD)?;
+    let t = TOOLS.into_iter().find(|t| t.name() == name && *t != Tool::Hermes && !t.preview()).ok_or(BAD)?;
     if t == Tool::OpenClaw {
         let req: Value = serde_json::from_reader(io::stdin().lock().take(4096)).map_err(|_| BAD)?;
         if req["protocolVersion"] != 1 || req["provider"] != ID || req["ids"] != json!(["client"]) {
@@ -511,7 +610,7 @@ fn select(data: Value, api_url: String) -> R<Summary> {
         ..Default::default()
     })
 }
-pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
+pub async fn verify(t: Tool, key: &SecretString, base: &str) -> R<Summary> {
     let base = catalog::endpoint(base)?;
     let token = key.expose_secret().trim();
     if token.is_empty() || token.len() > 2048 || !token.bytes().all(|b| b.is_ascii_graphic()) {
@@ -523,10 +622,18 @@ pub async fn verify(key: &SecretString, base: &str) -> R<Summary> {
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|_| NET)?;
-    select(
-        catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?,
-        base,
-    )
+    let data = catalog::get(client.get(format!("{base}/models")).bearer_auth(token)).await?;
+    let mut endpoints = Map::new();
+    if let Some(rows) = data["data"].as_array() {
+        for row in rows {
+            if let (Some(id), Some(types)) = (row["id"].as_str(), row.get("supported_endpoint_types")) {
+                endpoints.insert(id.to_string(), types.clone());
+            }
+        }
+    }
+    let mut summary = select(data, base)?;
+    if t.preview() { project_native(t, &mut summary, None, endpoints)?; }
+    Ok(summary)
 }
 
 pub async fn update(t: Tool, change: Option<(Option<SecretString>, String)>) -> R<Summary> {
@@ -548,7 +655,7 @@ pub async fn update(t: Tool, change: Option<(Option<SecretString>, String)>) -> 
             )
         }
     };
-    let summary = verify(&key, &base).await?;
+    let summary = verify(t, &key, &base).await?;
     let _guard = p.lock()?;
     save(
         t,
@@ -575,7 +682,9 @@ fn save(
         .as_ref()
         .map(|r| r.original.clone())
         .unwrap_or_else(|| files.clone());
-    let installed = if t == Tool::Hermes {
+    let installed = if t.preview() {
+        project_native(t, &mut summary, Some((&original, key.expose_secret().trim())), Map::new())?
+    } else if t == Tool::Hermes {
         hermes_files(&original, &summary, key.expose_secret().trim())?
     } else {
         files.project(t, p, &summary, exe)?
@@ -598,6 +707,8 @@ fn save(
     )?;
     let folder = if t == Tool::OpenCode {
         p.home.join("plugins")
+    } else if t == Tool::Dsh {
+        p.home.join("profiles/desktop")
     } else {
         p.home.clone()
     };
@@ -621,6 +732,67 @@ fn restore_at(t: Tool, p: &Paths) -> R<()> {
     current.validate(t, Some(&rec))?;
     let after = current.restore(t, &rec.original)?;
     current.commit(t, p, Some(&old), None, &after, None)
+}
+
+fn project_native(
+    tool: Tool,
+    summary: &mut Summary,
+    write: Option<(&Files, &str)>,
+    endpoints: Map<String, Value>,
+) -> R<Files> {
+    use std::ffi::{c_char, CStr};
+    extern "C" {
+        fn cpa_project(request: *const c_char, status: *mut i32) -> *mut c_char;
+        fn cpa_project_free(result: *mut c_char);
+    }
+    #[derive(Serialize)]
+    struct Input<'a> {
+        tool: Tool,
+        ids: &'a [String],
+        preferred: &'a str,
+        api: &'a str,
+        endpoints: Map<String, Value>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        key: Option<&'a str>,
+        config: &'a str,
+        companion: &'a str,
+    }
+    let (config, companion) = write.map_or(("", ""), |(f, _)| (
+        f.config.as_deref().unwrap_or(""), f.companion.as_deref().unwrap_or("")));
+    if config.len().max(companion.len()) > 4 * 1024 * 1024 { return Err(FORMAT.into()); }
+    let request = Input {
+        tool, ids: &summary.models, preferred: &summary.model, api: &summary.api_url,
+        endpoints, key: write.map(|v| v.1), config, companion,
+    };
+    let mut bytes = Zeroizing::new(serde_json::to_vec(&request).map_err(|_| BAD)?);
+    bytes.push(0);
+    #[derive(Deserialize)]
+    struct Output {
+        ids: Vec<String>,
+        config: Option<String>,
+        companion: Option<String>,
+    }
+    let mut status = 0;
+    // The input is a nul-terminated JSON document, borrowed for this call only.
+    let out: Output = unsafe {
+        let ptr = cpa_project(bytes.as_ptr().cast(), &mut status);
+        if ptr.is_null() {
+            return Err(match status {
+                2 => CONFLICT,
+                3 => "没有匹配此工具协议的模型",
+                _ => "工具配置格式不兼容，已保留原文件",
+            }.into());
+        }
+        let result = serde_json::from_slice(CStr::from_ptr(ptr).to_bytes());
+        cpa_project_free(ptr);
+        result.map_err(|_| BAD)?
+    };
+    if write.is_some() && (out.config.is_none() || tool.paired() != out.companion.is_some()) {
+        return Err(BAD.into());
+    }
+    summary.model = out.ids.first().ok_or(BAD)?.clone();
+    summary.models = out.ids;
+    Ok(Files { config: out.config, companion: out.companion })
 }
 
 const HERMES_FORMAT: &str = "请检查 Hermes 的配置目录、当前档案和 YAML 格式，已保留原设置";
@@ -670,6 +842,30 @@ fn hermes_files(original: &Files, s: &Summary, key: &str) -> R<Files> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // script/test_preview.py passes a disposable loopback credential over stdin only.
+    #[test]
+    #[ignore]
+    fn preview_cli_driver() {
+        use std::io::BufRead;
+        let root = dir("CPA_TEST_ROOT").unwrap();
+        assert!(root.is_absolute() && root.join(".isolated").is_file());
+        let base = env::var("CPA_LOOPBACK").unwrap();
+        assert!(base.starts_with("http://127.0.0.1:"));
+        let name = env::var("CPA_TEST_TOOL").unwrap();
+        let t = TOOLS.into_iter().find(|t| t.preview() && t.name() == name).unwrap();
+        assert_eq!(t.paths().unwrap().home, root.join(&name));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        match env::var("CPA_TEST_STEP").unwrap().as_str() {
+            "configure" => {
+                let token = SecretString::new(std::io::stdin().lock().lines().next().unwrap().unwrap());
+                rt.block_on(update(t, Some((Some(token), base)))).unwrap();
+            }
+            "sync" => { rt.block_on(update(t, None)).unwrap(); }
+            "restore" => restore(t).unwrap(),
+            _ => panic!("unknown test step"),
+        }
+    }
+
     // Invoked only by script/test_hermes.py with a private, disposable test root.
     #[test]
     #[ignore]
@@ -700,8 +896,63 @@ mod tests {
         }
     }
     #[test]
+    fn preview_tools_sync_and_restore_independently() {
+        let root = tempfile::tempdir().unwrap();
+        let key = SecretString::new("private-test-fixture");
+        for t in TOOLS.into_iter().filter(|t| t.preview()) {
+            for existing in [false, true] {
+                let path = root.path().join(format!("{}-{existing}", t.name()));
+                let p = t.at(path, root.path().join("state")).unwrap();
+                let exe = root.path().join("CPA.exe");
+                if existing {
+                    fs::create_dir_all(p.config().parent().unwrap()).unwrap();
+                    let data = match t {
+                        Tool::Workbuddy | Tool::Codebuddy => r#"{"models":[{"id":"old"}],"availableModels":["old"]}"#,
+                        Tool::Kimi | Tool::Grok => "# keep\nunrelated = true\n",
+                        Tool::Dsh => "- id: old\n  config: {}\n",
+                        Tool::Mcode | Tool::Omp => "# keep\nunrelated: true\n",
+                        _ => r#"{"other":true}"#,
+                    };
+                    if t != Tool::Desktop { fs::write(p.config(),data).unwrap(); }
+                    if t.paired() {
+                        fs::write(p.companion(),match t {
+                            Tool::Dsh => "version: 1\nrefs: {OLD: test}\n",
+                            Tool::Gemini => "OTHER=keep\n",
+                            _ => r#"{"entries":[{"id":"other","name":"old"}]}"#,
+                        }).unwrap();
+                    }
+                }
+                let before = Files::get(t,&p).unwrap();
+                let mut summary = select(json!({"data":[{"id":"gemini-flash"},{"id":"claude-sonnet"},{"id":"gpt-test"}]}),
+                                         "https://example.test/v1".to_owned()).unwrap();
+                for i in 0..2 {
+                    let _lock = p.lock().unwrap();
+                    let old = read(&p.state()).unwrap();
+                    let files = Files::get(t,&p).unwrap();
+                    if i == 1 {
+                        summary.api_url = "https://new.example.test/v1".to_owned();
+                        summary.models = vec!["gemini-pro".to_string(),"claude-opus".to_string()];
+                    }
+                    save(t,&p,old.as_deref(),&files,&key,summary.clone(),&exe).unwrap();
+                }
+                let installed = Files::get(t,&p).unwrap();
+                let config = installed.config.as_ref().unwrap();
+                assert!(config.contains("new.example.test") || t == Tool::Gemini);
+                assert!(!config.contains("gpt-test"));
+                fs::write(p.config(),"external").unwrap();
+                assert!(restore_at(t,&p).is_err());
+                assert_eq!(fs::read(p.config()).unwrap(),b"external");
+                fs::write(p.config(),config).unwrap();
+                restore_at(t,&p).unwrap(); // previous gateway
+                restore_at(t,&p).unwrap(); // original
+                assert!(Files::get(t,&p).unwrap()==before);
+            }
+        }
+    }
+
+    #[test]
     fn projection_sync_conflict_and_restore() {
-        for t in TOOLS {
+        for t in TOOLS.into_iter().filter(|t| !t.preview()) {
             for existing in [false, true] {
                 let root = tempfile::tempdir().unwrap();
                 let p = t
@@ -763,6 +1014,7 @@ mod tests {
                         }
                     }
                     Tool::Pi => assert_eq!(parse(&files.companion).unwrap()["defaultProvider"], ID),
+                    _ => unreachable!(),
                 }
                 assert_eq!(t == Tool::Hermes, files
                     .companion

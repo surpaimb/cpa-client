@@ -18,6 +18,7 @@ on:
       - 'script/test_tools.sh'
       - 'native/**'
       - 'third_party/libyaml/**'
+      - 'third_party/nlohmann/**'
       - 'script/build_hermes.sh'
       - 'macos/**'
       - 'src/**'

@@ -3,6 +3,9 @@ import Foundation
 
 enum Extra: String, CaseIterable {
   case opencode, openclaw, pi, hermes
+  case desktop, gemini, grok, mcode, kimi, dsh, agy, omp, copilot, workbuddy, codebuddy, zcode, qoder, stepcode
+  var preview: Bool { ![.opencode, .openclaw, .pi, .hermes].contains(self) }
+  var paired: Bool { [.opencode, .pi, .hermes, .desktop, .gemini, .dsh].contains(self) }
   var detected: Bool {
     let search = [
       fm.homeDirectoryForCurrentUser.path + "/.local/bin", "/opt/homebrew/bin",
@@ -11,13 +14,39 @@ enum Extra: String, CaseIterable {
     if self == .hermes, let home = try? self.home(),
       fm.isExecutableFile(atPath: home.appendingPathComponent("hermes-agent/venv/bin/hermes").path)
     { return true }
-    return Engine.hasCLI(in: search.joined(separator: ":"), name: rawValue)
+    let apps: [Extra: String] = [.desktop: "Claude", .workbuddy: "WorkBuddy", .zcode: "ZCode", .agy: "Antigravity", .dsh: "DeepSeek Harness"]
+    if let app = apps[self], ["/Applications", fm.homeDirectoryForCurrentUser.path + "/Applications"]
+      .contains(where: { fm.fileExists(atPath: $0 + "/" + app + ".app") }) { return true }
+    if self == .desktop || self == .workbuddy { return false }
+    let aliases: [Extra: [String]] = [
+      .codebuddy: ["codebuddy", "cbc"],
+      .qoder: ["qoder", "qodercn"],
+      .mcode: ["mcode", "minimax"],
+      .agy: ["agy", "antigravity"],
+      .kimi: ["kimi", "kimi-code"],
+      .stepcode: ["step", "stepcode"],
+    ]
+    return (aliases[self] ?? [rawValue]).contains { Engine.hasCLI(in: search.joined(separator: ":"), name: $0) }
   }
   func home() throws -> URL {
     let env = ProcessInfo.processInfo.environment
     let key: String
     let folder: String
     switch self {
+    case .desktop: key = ""; folder = "Library/Application Support/Claude-3p/configLibrary"
+    case .gemini: key = ""; folder = ".gemini"
+    case .grok: key = "GROK_HOME"; folder = ".grok"
+    case .mcode: key = "MINIMAX_DATA_DIR"; folder = ".minimax"
+    case .kimi: key = "KIMI_CODE_HOME"; folder = ".kimi-code"
+    case .dsh: key = "DSH_HOME"; folder = ".dsh"
+    case .agy: key = ""; folder = ".gemini/config"
+    case .omp: key = ""; folder = ".omp/agent"
+    case .copilot: key = "COPILOT_HOME"; folder = ".copilot"
+    case .workbuddy: key = "WORKBUDDY_CONFIG_DIR"; folder = ".workbuddy"
+    case .codebuddy: key = "CODEBUDDY_CONFIG_DIR"; folder = ".codebuddy"
+    case .zcode: key = ""; folder = ".zcode/v2"
+    case .qoder: key = ""; folder = ".qoder"
+    case .stepcode: key = ""; folder = ".stepcode"
     case .hermes:
       key = "HERMES_HOME"
       folder = ".hermes"
@@ -33,7 +62,13 @@ enum Extra: String, CaseIterable {
       folder = ".pi/agent"
     }
     var dir = fm.homeDirectoryForCurrentUser.appendingPathComponent(folder)
-    if let value = env[key], !value.isEmpty {
+    if self == .qoder {
+      let cn = fm.homeDirectoryForCurrentUser.appendingPathComponent(".qoder-cn")
+      let global = fm.fileExists(atPath: dir.path), local = fm.fileExists(atPath: cn.path)
+      if local && global { throw Failure("检测到两个 Qoder 版本，已保留两份配置。") }
+      if local || (!global && Engine.hasCLI(in: env["PATH"] ?? "", name: "qodercn")) { return cn }
+    }
+    if !key.isEmpty, let value = env[key], !value.isEmpty {
       guard value.hasPrefix("/") else { throw unsafePath }
       dir = URL(fileURLWithPath: value)
     }
@@ -108,11 +143,22 @@ struct ToolStore {
         "models/providers/" + provider, "secrets/providers/" + provider, "agents/defaults/model",
       ]
     case .pi: return ["providers/" + provider]
-    case .hermes: return [] // YAML is verified against its complete installed snapshot.
+    default: return [] // Whole-file snapshots for credential-bearing tools.
     }
   }
   private func readFiles() throws -> ToolFiles {
     let env = ProcessInfo.processInfo.environment
+    if tool.preview {
+      let overrides: [Extra: [String]] = [
+        .copilot: ["COPILOT_PROVIDERS_CONFIG", "COPILOT_PROVIDER_BASE_URL"],
+        .omp: ["OMP_PROFILE", "PI_PROFILE", "PI_CONFIG_DIR", "OMP_AGENT_DIR", "PI_CODING_AGENT_DIR"],
+        .stepcode: ["STEPCODE_CONFIG_DIR", "STEP_CODING_AGENT_DIR"], .dsh: ["CPA_DSH_API_KEY"],
+        .mcode: ["MAVIS_DATA_DIR"]
+      ]
+      guard !(overrides[tool] ?? []).contains(where: { !(env[$0] ?? "").isEmpty }),
+        !fm.fileExists(atPath: store.file(.config).path + ".lock")
+      else { throw Failure("检测到自定义目录、凭据覆盖或文件锁，已保留原配置。") }
+    }
     if tool == .hermes {
       if let active = try contents(store.home.appendingPathComponent("active_profile")),
         !["", "default"].contains(String(decoding: active, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
@@ -129,13 +175,13 @@ struct ToolStore {
     }
     return try ToolFiles(
       config: contents(store.file(.config)),
-      companion: tool == .openclaw ? nil : contents(store.file(.companion)))
+      companion: tool.paired ? contents(store.file(.companion)) : nil)
   }
   private func decode(_ data: Data) throws -> ToolProfile {
     try Vault.open(ToolProfile.self, data, tag: tag)
   }
   private func check(_ now: ToolFiles, _ prior: ToolProfile?) throws {
-    if tool == .hermes {
+    if tool == .hermes || tool.preview {
       if let prior, now != prior.installed { throw conflict }
       return
     }
@@ -214,7 +260,7 @@ struct ToolStore {
     throw Failure("当前地址没有可复用的 Key，请重新输入。")
   }
   func provide(_ tag: String) throws {
-    guard tool != .hermes else { throw invalidState }
+    guard tool != .hermes, !tool.preview else { throw invalidState }
     var st = stat()
     guard fstat(STDOUT_FILENO, &st) == 0, [S_IFIFO, S_IFSOCK].contains(st.st_mode & S_IFMT) else {
       throw invalidState
@@ -236,7 +282,7 @@ struct ToolStore {
       ? encodeJSON(["protocolVersion": 1, "values": ["client": pr.key]]) : Data(pr.key.utf8)
     try FileHandle.standardOutput.write(contentsOf: output)
   }
-  static func verify(_ token: String, base: String) async throws -> Summary {
+  static func verify(_ token: String, base: String, tool: Extra? = nil) async throws -> Summary {
     let base = try endpoint(base)
     guard let url = URL(string: base + "/models") else { throw badCatalog }
     let data = try await Network.request(url, key: token)
@@ -253,6 +299,15 @@ struct ToolStore {
     var summary = Summary(
       claude: ids.contains(preferred) ? preferred : first, total: rows.count, base: base)
     summary.visible = ids
+    if let tool, tool.preview {
+      var endpoints = Object()
+      for row in rows {
+        if let name = row["id"] as? String, let types = row["supported_endpoint_types"] {
+          endpoints[name] = types
+        }
+      }
+      _ = try projection(tool, &summary, endpoints: endpoints)
+    }
     return summary
   }
   private func project(_ before: ToolFiles, _ info: Summary, exe: URL) throws -> ToolFiles {
@@ -265,7 +320,6 @@ struct ToolStore {
     var doc = try decodeJSON(before.config)
     var companion: Data?
     switch tool {
-    case .hermes: throw invalidState
     case .opencode:
       let models = Dictionary(uniqueKeysWithValues: info.visible.map { ($0, ["name": $0]) })
       try set(
@@ -306,12 +360,13 @@ struct ToolStore {
       prefs["defaultModel"] = info.model
       prefs["defaultProvider"] = provider
       companion = try encodeJSON(prefs)
+    default: throw invalidState
     }
     return try ToolFiles(config: encodeJSON(doc), companion: companion)
   }
   private func commit(_ before: ToolFiles, _ after: ToolFiles, old: Data?, new: Data?, switchingFrom: String? = nil) throws {
     var changes: [(Slot, Data?, Data?)] = [(.config, before.config, after.config)]
-    if tool != .openclaw { changes.append((.companion, before.companion, after.companion)) }
+    if tool.paired { changes.append((.companion, before.companion, after.companion)) }
     changes.append((.profile, old, new))
     try store.commit(changes, switchingFrom: switchingFrom)
   }
@@ -323,7 +378,7 @@ struct ToolStore {
     guard let key = newKey ?? prior?.key, let url = newKey == nil ? prior?.info.apiURL : base else {
       throw invalidState
     }
-    let info = try await Self.verify(key, base: url)
+    let info = try await Self.verify(key, base: url, tool: tool)
     try Task.checkCancellation()
     guard let exe = Bundle.main.executableURL else { throw ioIssue }
     return try store.locked {
@@ -338,12 +393,16 @@ struct ToolStore {
     let prior = try old.map(decode)
     let before = try readFiles()
     try check(before, prior)
-    let installed = try tool == .hermes
+    var info = info
+    let installed = try tool.preview
+      ? projection(tool, &info, original: prior?.original ?? before, key: key)
+      : tool == .hermes
       ? hermesFiles(prior?.original ?? before, info, key)
       : project(before, info, exe: exe)
     let pr = ToolProfile(
       key: key, info: info, original: prior?.original ?? before, installed: installed)
     try privateDir(store.home)
+    if tool == .dsh { try privateDir(store.file(.config).deletingLastPathComponent()) }
     if tool == .opencode { try privateDir(store.file(.companion).deletingLastPathComponent()) }
     try commit(before, installed, old: old, new: Vault.seal(pr, tag: tag),
       switchingFrom: prior?.info.apiURL.flatMap { $0 != info.apiURL ? $0 : nil })
@@ -355,7 +414,7 @@ struct ToolStore {
       let prior = try decode(old)
       let files = try readFiles()
       try check(files, prior)
-      if tool == .hermes {
+      if tool == .hermes || tool.preview {
         try commit(files, prior.original, old: old, new: nil)
         return
       }
@@ -405,4 +464,37 @@ private func hermesFiles(_ original: ToolFiles, _ info: Summary, _ key: String) 
   if !env.isEmpty && env.utf8.last != 10 { env += nl }
   env += variable + "='" + key + "'" + nl
   return ToolFiles(config: Data(bytes: result, count: strlen(result)), companion: Data(env.utf8))
+}
+
+private func projection(_ tool: Extra, _ info: inout Summary, original: ToolFiles? = nil,
+                        key: String? = nil, endpoints: Object = [:]) throws -> ToolFiles {
+  var request: Object = ["tool": tool.rawValue, "ids": info.visible, "preferred": info.model,
+                         "endpoints": endpoints]
+  if let key, let original, let base = info.apiURL {
+    request["api"] = base
+    request["key"] = key
+    for (name, bytes) in [("config", original.config), ("companion", original.companion)] {
+      if let bytes {
+        guard bytes.count <= 4 * 1024 * 1024, let text = String(data: bytes, encoding: .utf8)
+        else { throw incompatibleFile }
+        request[name] = text
+      }
+    }
+  } else if key != nil { throw invalidState }
+  let raw = try JSONSerialization.data(withJSONObject: request)
+  var code: Int32 = 0
+  guard let result = cpa_project(String(decoding: raw, as: UTF8.self), &code) else {
+    if code == 2 { throw conflict }
+    if code == 3 { throw Failure("没有匹配此工具协议的模型。") }
+    throw Failure("工具配置格式不兼容，已保留原文件。")
+  }
+  defer { cpa_project_free(result) }
+  let doc = try decodeJSON(Data(bytes: result, count: strlen(result)))
+  guard let ids = doc["ids"] as? [String], let first = ids.first else { throw badCatalog }
+  info.visible = ids
+  info.model = first
+  let files = ToolFiles(config: (doc["config"] as? String).map { Data($0.utf8) },
+                        companion: (doc["companion"] as? String).map { Data($0.utf8) })
+  if key != nil && (files.config == nil || (files.companion != nil) != tool.paired) { throw invalidState }
+  return files
 }

@@ -220,11 +220,29 @@ impl Paths {
             Some("openclaw") => "openclaw.json",
             Some("pi") => "models.json",
             Some("hermes") => "config.yaml",
+            Some("desktop") => "7beb9ff6-2b65-4cf1-93ed-b72a6289b133.json",
+            Some("gemini") => "settings.json",
+            Some("grok") => "config.toml",
+            Some("mcode") => "config.yaml",
+            Some("kimi") => "config.toml",
+            Some("dsh") => "profiles/desktop/cordis.patch.yml",
+            Some("agy") => "config.json",
+            Some("omp") => "models.yml",
+            Some("copilot") => "providers.json",
+            Some("workbuddy") => "models.json",
+            Some("codebuddy") => "models.json",
+            Some("zcode") => "provider_config.json",
+            Some("qoder") => "settings.json",
+            Some("stepcode") => "models.json",
             _ => "config.toml",
         })
     }
     pub fn companion(&self) -> PathBuf {
-        if self.id.starts_with("hermes-") {
+        if self.id.starts_with("desktop-") {
+            self.home.join("_meta.json")
+        } else if self.id.starts_with("dsh-") {
+            self.home.join(".credentials.yaml")
+        } else if self.id.starts_with("hermes-") || self.id.starts_with("gemini-") {
             self.home.join(".env")
         } else if self.id.starts_with("opencode-") {
             self.home.join("plugins/aishui-cpa.js")

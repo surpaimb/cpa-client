@@ -28,7 +28,85 @@ import Foundation
       else { throw Failure("Missing icon " + name) }
     }
     let fixture = "example-for-automated-testing"
-    for tool in Extra.allCases {
+    let piHome = ProcessInfo.processInfo.environment["PI_CODING_AGENT_DIR"]!
+    unsetenv("PI_CODING_AGENT_DIR")
+    for tool in Extra.allCases where tool.preview {
+      print("testing", tool.rawValue)
+      fflush(stdout)
+      let icon = tool.rawValue + ([Extra.workbuddy, .zcode].contains(tool) ? ".png" : ".svg")
+      guard let image = NSImage(contentsOfFile: "build/CPA.app/Contents/Resources/tools/" + icon),
+        image.isValid else { throw Failure("Missing icon " + icon) }
+      for existing in [false, true] {
+        let home = root.appendingPathComponent("test-\(tool.rawValue)-\(existing)")
+        let t = try ToolStore(tool, home: home)
+        let config = t.store.file(.config), companion = t.store.file(.companion)
+        if existing {
+          try privateDir(config.deletingLastPathComponent())
+          let seed: String
+          switch tool {
+          case .workbuddy: seed = #"[{"id":"other"}]"#
+          case .codebuddy: seed = #"{"models":[{"id":"other"}],"availableModels":["other"]}"#
+          case .kimi,.grok: seed = "# keep\nother = true\n"
+          case .omp,.mcode: seed = "# keep\nother: true\n"
+          case .dsh: seed = "- id: other\n  config: {}\n"
+          default: seed = #"{"other":true}"#
+          }
+          if tool != .desktop { try Data(seed.utf8).write(to: config) }
+          if tool.paired {
+            let c = tool == .dsh ? "version: 1\nrefs: {OLD: test}\n" : tool == .gemini ? "OTHER=keep\n" :
+              #"{"entries":[{"id":"other","name":"Other"}],"appliedId":"other"}"#
+            try Data(c.utf8).write(to: companion)
+          }
+        }
+        let initial = try contents(config), second = try contents(companion)
+        var info = Summary(claude: "gpt-test", total: 3, base: "https://example.test/v1")
+        info.visible = ["gpt-test", "claude-sonnet", "gemini-flash"]
+        let first = try t.store.locked { try t.apply(info, key: fixture, exe: exe) }
+        try check(first.changed && !first.info.visible.isEmpty, "setup")
+        let generated = try String(contentsOf: config, encoding: .utf8)
+        try check(generated.contains(fixture) == ![Extra.dsh,.gemini].contains(tool), "key placement")
+        if existing && tool != .desktop { try check(generated.contains("other"), "preserve existing fields") }
+        let again = try t.store.locked { try t.apply(info, key: fixture, exe: exe) }
+        try check(!again.changed, "idempotent configuration")
+        info.visible = ["gemini-pro","claude-opus"]
+        info.apiURL = "https://new.example.test/v1"
+        _ = try t.store.locked { try t.apply(info, key: "rotated-test-fixture", exe: exe) }
+        let next = try Data(contentsOf: config)
+        let other = try contents(companion)
+        let merged = String(decoding: next + (other ?? Data()), as: UTF8.self)
+        try check(!merged.contains("gpt-test") && !merged.contains(fixture) &&
+          merged.contains("rotated-test-fixture") && merged.contains("new.example.test"), "sync and switch")
+        try check(try !t.status().1, "status")
+        let affected = tool.paired ? companion : config
+        try Data("external".utf8).write(to: affected)
+        try check(try t.status().1, "external edit recognized")
+        var rejected = false
+        do { try t.restore() } catch { rejected = true }
+        try check(rejected, "external change prevented restore")
+        try check(try Data(contentsOf: affected) == Data("external".utf8), "outside edit preserved")
+        try (tool.paired ? other! : next).write(to: affected)
+        try t.restore()
+        try check(try contents(config) == Data(generated.utf8), "previous gateway")
+        try t.restore()
+        try check(try contents(config) == initial, "original bytes")
+        try check(try contents(companion) == second, "original companion")
+      }
+      print("passed",tool.rawValue)
+    }
+    for data in [#"{"models":[{"id":"gpt-test"}]}"#, #"{"models":[],"models":[]}"#, "not json"] {
+      let root2 = root.appendingPathComponent("bad-buddy")
+      try privateDir(root2)
+      let t = try ToolStore(.workbuddy, home: root2)
+      let path = t.store.file(.config)
+      try Data(data.utf8).write(to: path)
+      let info = Summary(claude: "gpt-test", total: 1, base: baseURL)
+      var refused = false
+      do { _ = try t.store.locked { try t.apply(info, key: fixture, exe: exe) } } catch { refused = true }
+      try check(refused, "collision or invalid document")
+      try check(try contents(path) == Data(data.utf8), "bad input unmodified")
+    }
+    setenv("PI_CODING_AGENT_DIR", piHome, 1)
+    for tool in Extra.allCases where !tool.preview {
       let t = try ToolStore(tool)
       let store = t.store
       try check(store.home.path.hasPrefix(root.path + "/"), "unexpected profile root")
